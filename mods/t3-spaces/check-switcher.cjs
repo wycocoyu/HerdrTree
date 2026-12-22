@@ -73,38 +73,66 @@ function createFixture(spaceCount = 10) {
   return { mod, cx, store, calls, render: () => mod.render(cx) };
 }
 
-test("switcher collapses to chips with +N toggle and expands to 2-column cards", () => {
+test("grid renders by default with layer toggle row, no chip bar anywhere", () => {
   const f = createFixture(10);
-  let tree = f.render();
-  assert.ok(find(tree, "space-chip-all"));
-  assert.ok(find(tree, "space-chip-s0"));
-  assert.equal(find(tree, "space-chip-s9"), null);
-  const more = find(tree, "spaces-more");
-  assert.ok(more);
-  assert.ok(texts(more).includes("+2"));
-
-  more.handlers.on_click({}, f.cx);
-  tree = f.render();
+  const tree = f.render();
   assert.ok(find(tree, "workspace-grid"));
   assert.ok(find(tree, "space-card-all"));
   assert.ok(find(tree, "space-card-s9"));
   assert.ok(texts(find(tree, "space-card-s0")).includes("1 个标签页 · 1"));
-  assert.ok(f.calls.some((c) => c[0] === "layout.resize" && c[1].id === "focus-spaces" && c[1].px > 200));
-
-  find(tree, "spaces-collapse").handlers.on_click({}, f.cx);
-  tree = f.render();
-  assert.ok(find(tree, "workspace-chips-wrap"));
+  assert.ok(find(tree, "spaces-layer-row"));
+  assert.ok(find(tree, "spaces-layer-switch"));
+  assert.equal(find(tree, "space-chip-all"), null);
+  assert.equal(find(tree, "workspace-chips-wrap"), null);
+  assert.equal(find(tree, "spaces-more"), null);
+  assert.equal(find(tree, "spaces-collapse"), null);
+  // always-open grid resizes by row count: 11 cards -> 6 rows -> 34+6*50+30 = 364
+  assert.ok(f.calls.some((c) => c[0] === "layout.resize" && c[1].id === "focus-spaces" && c[1].px === 364));
 });
 
-test("clicking chip sets shared t3.scope and switches space, clicking 全部 clears scope", () => {
+test("layer switch hides the whole workspace layer, persists, and shrinks to the toggle row", () => {
   const f = createFixture(4);
   let tree = f.render();
-  assert.notEqual(find(tree, "space-chip-s1").style.border_color, "transparent");
-  find(tree, "space-chip-s2").handlers.on_click({ modifiers: {} }, f.cx);
+  find(tree, "spaces-layer-switch").handlers.on_click({}, f.cx);
+
+  tree = f.render();
+  assert.equal(find(tree, "workspace-grid"), null);
+  assert.equal(find(tree, "spaces-heading"), null);
+  assert.ok(find(tree, "spaces-layer-row"), "toggle row survives so the layer can be turned back on");
+  assert.ok(f.calls.some((c) => c[0] === "layout.resize" && c[1].px === 30));
+
+  find(tree, "spaces-layer-switch").handlers.on_click({}, f.cx);
+  tree = f.render();
+  assert.ok(find(tree, "workspace-grid"));
+  assert.ok(f.calls.some((c) => c[0] === "layout.resize" && c[1].px === 214));
+});
+
+test("clicking card sets shared t3.scope and switches space, clicking 全部 clears scope", () => {
+  const f = createFixture(4);
+  let tree = f.render();
+  find(tree, "space-card-s2").handlers.on_click({ modifiers: {} }, f.cx);
   assert.equal(JSON.stringify(f.store["t3.scope"]), JSON.stringify(["s2"]));
   assert.ok(f.calls.some((c) => c[0] === "space.select" && c[1].id === "s2"));
 
   tree = f.render();
-  find(tree, "space-chip-all").handlers.on_click({ modifiers: {} }, f.cx);
+  find(tree, "space-card-all").handlers.on_click({ modifiers: {} }, f.cx);
   assert.equal(JSON.stringify(f.store["t3.scope"]), JSON.stringify([]));
+});
+
+test("hidden layer with an active scope offers and clears the filter chip", () => {
+  const f = createFixture(4);
+  let tree = f.render();
+  find(tree, "space-card-s1").handlers.on_click({ modifiers: {} }, f.cx);
+  tree = f.render();
+  find(tree, "spaces-layer-switch").handlers.on_click({}, f.cx);
+
+  tree = f.render();
+  const clear = find(tree, "spaces-clear-scope");
+  assert.ok(clear, "scope chip appears while filtering with the layer hidden");
+  assert.ok(texts(clear).includes("筛选中 · 清除"));
+
+  clear.handlers.on_click({ modifiers: {} }, f.cx);
+  assert.equal(JSON.stringify(f.store["t3.scope"]), JSON.stringify([]));
+  tree = f.render();
+  assert.equal(find(tree, "spaces-clear-scope"), null);
 });

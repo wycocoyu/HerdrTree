@@ -73,10 +73,6 @@ function wrapDoc(width, height, bodyHtml) {
 }
 
 function heroHtml() {
-  const chips = [
-    ["全部", true], ["open-api", false], ["web-studio", false], ["cli-runner", false],
-    ["docs-hub", false], ["design-kit", false], ["mobile-app", false], ["mcp-core", false],
-  ];
   return wrapDoc(1180, 720, `
   <div style="width:1180px;height:720px;border-radius:14px;overflow:hidden;border:1px solid ${c.border};background:${c.chrome};display:flex;">
     <!-- Sidebar 296px -->
@@ -94,14 +90,33 @@ function heroHtml() {
         <span>Mem <b style="color:${c.muted};font-weight:500;">41%</b></span>
         <span>GPU <b style="color:${c.muted};font-weight:500;">18%</b></span>
       </div>
-      <!-- Workspace chip strip -->
+      <!-- Workspace card grid (always-on) -->
       <div style="padding:4px 8px 8px;border-bottom:1px solid ${c.border};">
         <div style="height:24px;padding:0 4px;display:flex;align-items:center;justify-content:space-between;font-size:11px;color:${c.dim};margin-bottom:4px;">
           <span>工作区</span><span>+</span>
         </div>
-        <div style="display:flex;flex-wrap:wrap;gap:4px;">
-          ${chips.map(([name, act]) => `<span class="chip ${act ? "active" : ""}">${name}</span>`).join("")}
-          <span class="chip" style="color:${c.dim};">+6 ⌄</span>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:5px;">
+          <div style="height:40px;border-radius:8px;padding:0 8px;display:flex;align-items:center;gap:7px;border:1px solid ${c.foreground};background:${c.selected};box-shadow:0 1px 2px rgba(31,35,40,0.07);">
+            <span class="avatar" style="width:18px;height:18px;background:${c.surface};color:${c.foreground};font-size:10px;">▤</span>
+            <div style="min-width:0;"><div style="font-size:11.5px;font-weight:600;color:${c.foreground};">全部</div><div style="font-size:9.5px;color:${c.dim};">26 个标签页</div></div>
+          </div>
+          <div style="height:40px;border-radius:8px;padding:0 8px;display:flex;align-items:center;gap:7px;border:1px solid ${c.border};background:${c.background};">
+            <span class="avatar" style="width:18px;height:18px;background:#1b8a7e;font-size:10px;">O</span>
+            <div style="min-width:0;"><div style="font-size:11.5px;font-weight:600;color:${c.foreground};">open-api</div><div style="font-size:9.5px;color:${c.dim};">6 个标签页</div></div>
+          </div>
+          <div style="height:40px;border-radius:8px;padding:0 8px;display:flex;align-items:center;gap:7px;border:1px solid ${c.border};background:${c.background};">
+            <span class="avatar" style="width:18px;height:18px;background:#2f81f7;font-size:10px;">W</span>
+            <div style="min-width:0;"><div style="font-size:11.5px;font-weight:600;color:${c.foreground};">web-studio</div><div style="font-size:9.5px;color:${c.dim};">4 个标签页</div></div>
+          </div>
+          <div style="height:40px;border-radius:8px;padding:0 8px;display:flex;align-items:center;gap:7px;border:1px solid ${c.border};background:${c.background};">
+            <span class="avatar" style="width:18px;height:18px;background:#cf6a32;font-size:10px;">C</span>
+            <div style="min-width:0;"><div style="font-size:11.5px;font-weight:600;color:${c.foreground};">cli-runner</div><div style="font-size:9.5px;color:${c.dim};">3 个标签页</div></div>
+          </div>
+        </div>
+        <div style="margin-top:6px;padding-top:5px;border-top:1px solid ${c.border};display:flex;align-items:center;gap:5px;font-size:10px;color:${c.dim};">
+          <span>⚙</span><span>工作区层</span>
+          <span style="flex:1;"></span>
+          <span style="width:22px;height:13px;border-radius:99px;background:${c.green};display:inline-flex;align-items:center;justify-content:flex-end;padding:0 2px;"><span style="width:9px;height:9px;border-radius:99px;background:#fff;"></span></span>
         </div>
       </div>
       <!-- Search bar -->
@@ -209,7 +224,7 @@ function heroHtml() {
             <div style="color:${c.muted};">→ 机制 B：子 Tab <span class="badge-id">t12s</span> 已打标 <span style="color:${c.amber};">herdr.group=hc:t12r</span></div>
             <div style="margin-top:16px;padding:10px 12px;border-radius:7px;background:${c.chrome};border:1px solid ${c.border};color:${c.muted};">
               <div>✔ 26/26 Focus 交互测试通过</div>
-              <div>✔ 2/2 工作区双形态切换测试通过</div>
+              <div>✔ 4/4 工作区网格与开关测试通过</div>
               <div style="color:${c.green};font-weight:600;margin-top:4px;">[PROVE-IT-WORKS 物理确证通过]</div>
             </div>
           </div>
@@ -247,36 +262,7 @@ function switcherHtml() {
     { name: "agent-eval", sub: "2 个标签页", color: "#1b8a7e", ch: "A" },
     { name: "HerdrTree", sub: "2 个标签页", color: "#7461e0", ch: "H" },
   ];
-  return wrapDoc(1060, 520, `
-  <div style="width:1060px;height:520px;border-radius:14px;background:${c.chrome};border:1px solid ${c.border};padding:20px;display:flex;gap:20px;">
-    <!-- Left: Collapsed chips -->
-    <div style="width:320px;background:${c.background};border:1px solid ${c.border};border-radius:12px;padding:12px;display:flex;flex-direction:column;">
-      <div style="font-size:12px;font-weight:600;color:${c.foreground};margin-bottom:10px;">收起态 · 紧凑胶囊流（不占侧栏高度）</div>
-      <div style="background:${c.chrome};border:1px solid ${c.border};border-radius:10px;padding:8px;">
-        <div style="display:flex;justify-content:space-between;font-size:11px;color:${c.dim};padding:0 4px 6px;"><span>工作区</span><span>+</span></div>
-        <div style="display:flex;flex-wrap:wrap;gap:4px;">
-          <span class="chip active">全部</span>
-          <span class="chip">open-api</span><span class="chip">web-studio</span><span class="chip">cli-runner</span>
-          <span class="chip">docs-hub</span><span class="chip">design-kit</span><span class="chip">mobile-app</span>
-          <span class="chip">mcp-core</span>
-          <span class="chip" style="color:${c.accent};background:#ddf4ff;border-color:#54aeff66;">+2 ⌄</span>
-        </div>
-      </div>
-      <div style="margin-top:12px;padding:10px;border-radius:8px;background:${c.chrome};border:1px solid ${c.border};font-size:11.5px;color:${c.muted};line-height:1.6;">
-        <div>• 默认只占顶部 ~135px 空间</div>
-        <div>• 点任意胶囊：切工作区 + 过滤下方会话</div>
-        <div>• 点 <b>全部</b>：查看跨工作区所有会话</div>
-        <div>• 点 <b>+N ⌄</b>：平滑展开为右侧双列网格</div>
-      </div>
-    </div>
-    <!-- Right: Expanded 2-col cards -->
-    <div style="flex:1;background:${c.background};border:1px solid ${c.border};border-radius:12px;padding:12px;display:flex;flex-direction:column;">
-      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
-        <span style="font-size:12px;font-weight:600;color:${c.foreground};">展开态 · 双列工作区卡片网格（支持滚屏与右键菜单）</span>
-        <span style="font-size:11px;color:${c.muted};background:${c.chrome};border:1px solid ${c.border};border-radius:6px;padding:2px 8px;">收起 ⌃</span>
-      </div>
-      <div style="flex:1;background:${c.chrome};border:1px solid ${c.border};border-radius:10px;padding:10px;display:grid;grid-template-columns:1fr 1fr;gap:8px;align-content:start;">
-        ${cards.map((it) => `
+  const cardHtml = (it) => `
           <div style="height:48px;border-radius:9px;padding:0 10px;display:flex;align-items:center;gap:9px;border:1px solid ${it.sel ? c.foreground : c.border};background:${it.sel ? c.selected : c.background};${it.sel ? "box-shadow:0 1px 3px rgba(31,35,40,0.08);" : ""}">
             ${it.all
               ? `<span class="avatar" style="background:${c.surface};color:${c.foreground};">▤</span>`
@@ -285,8 +271,59 @@ function switcherHtml() {
               <div style="font-size:12.5px;font-weight:600;color:${c.foreground};white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${it.name}</div>
               <div style="font-size:10.5px;color:${c.dim};">${it.sub}</div>
             </div>
+          </div>`;
+  return wrapDoc(1060, 520, `
+  <div style="width:1060px;height:520px;border-radius:14px;background:${c.chrome};border:1px solid ${c.border};padding:20px;display:flex;gap:20px;">
+    <!-- Left: default always-on grid in the real sidebar width -->
+    <div style="width:320px;background:${c.background};border:1px solid ${c.border};border-radius:12px;padding:12px;display:flex;flex-direction:column;">
+      <div style="font-size:12px;font-weight:600;color:${c.foreground};margin-bottom:10px;">默认形态 · 卡片网格常驻（胶囊流已退役）</div>
+      <div style="background:${c.chrome};border:1px solid ${c.border};border-radius:10px;padding:8px;display:flex;flex-direction:column;">
+        <div style="display:flex;justify-content:space-between;font-size:11px;color:${c.dim};padding:0 4px 6px;"><span>工作区</span><span>+</span></div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;">
+          ${cards.slice(0, 4).map(cardHtml).join("")}
+        </div>
+        <div style="margin-top:8px;padding-top:6px;border-top:1px solid ${c.border};display:flex;align-items:center;gap:5px;font-size:10.5px;color:${c.dim};">
+          <span>⚙</span><span>工作区层</span>
+          <span style="flex:1;"></span>
+          <span style="width:24px;height:14px;border-radius:99px;background:${c.green};display:inline-flex;align-items:center;justify-content:flex-end;padding:0 2px;"><span style="width:10px;height:10px;border-radius:99px;background:#fff;"></span></span>
+        </div>
+      </div>
+      <div style="margin-top:12px;padding:10px;border-radius:8px;background:${c.chrome};border:1px solid ${c.border};font-size:11.5px;color:${c.muted};line-height:1.6;">
+        <div>• 双列卡片直接常驻，不再有 +N 展开/收起</div>
+        <div>• 高度按卡片行数自动收紧，余量让给会话列表</div>
+        <div>• 点卡片：切工作区 + 过滤下方会话（Shift 多选）</div>
+        <div>• 底部开关可整层隐藏，状态跨重启记忆</div>
+      </div>
+    </div>
+    <!-- Right: hidden state -> only the toggle strip survives -->
+    <div style="flex:1;background:${c.background};border:1px solid ${c.border};border-radius:12px;padding:12px;display:flex;flex-direction:column;">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+        <span style="font-size:12px;font-weight:600;color:${c.foreground};">开关关闭后 · 整层收起为一行（只留需求树与会话）</span>
+      </div>
+      <div style="background:${c.chrome};border:1px solid ${c.border};border-radius:10px;display:flex;align-items:center;gap:5px;height:30px;padding:0 10px;font-size:10.5px;color:${c.dim};">
+        <span>⚙</span><span>工作区层</span>
+        <span style="margin-left:4px;height:18px;padding:0 6px;border-radius:5px;display:inline-flex;align-items:center;font-size:10px;color:${c.amber};background:#fff8e6;border:1px solid #f0d9a8;">筛选中 · 清除</span>
+        <span style="flex:1;"></span>
+        <span style="width:24px;height:14px;border-radius:99px;background:${c.input};display:inline-flex;align-items:center;padding:0 2px;"><span style="width:10px;height:10px;border-radius:99px;background:#fff;"></span></span>
+      </div>
+      <div style="flex:1;margin-top:10px;background:${c.chrome};border:1px dashed ${c.border};border-radius:10px;padding:12px;display:flex;flex-direction:column;gap:8px;">
+        <div style="font-size:11px;color:${c.dim};">释放出的整块高度全部还给下方 Focus 会话区：</div>
+        <div style="border-radius:9px;background:${c.background};border:1px solid ${c.border};padding:9px 10px;">
+          <div style="display:flex;align-items:center;gap:6px;font-size:11.5px;color:${c.dim};margin-bottom:3px;">
+            <span class="avatar avatar-sm" style="background:#1b8a7e;">O</span><span style="flex:1;">open-api</span>
+            <span style="color:${c.accent};font-weight:600;display:inline-flex;align-items:center;gap:4px;"><span class="dot-work"></span>运行中 2m</span>
           </div>
-        `).join("")}
+          <div style="display:flex;align-items:center;gap:6px;">
+            <span style="flex:1;font-size:13px;font-weight:600;color:${c.foreground};">1222 | 功能 | 登录流程重构</span>
+            <span style="background:${c.surface};color:${c.muted};font-size:10.5px;padding:1px 6px;border-radius:4px;">▾ 3</span>
+          </div>
+        </div>
+        <div style="border-radius:9px;background:${c.background};border:1px solid ${c.border};padding:9px 10px;display:flex;align-items:center;gap:6px;">
+          <span class="avatar avatar-sm" style="background:#2f81f7;">W</span>
+          <span style="flex:1;font-size:13px;color:${c.muted};">1222 | 设计 | 侧栏网格自适应</span>
+          <span style="font-size:11px;color:${c.dim};">12m</span>
+        </div>
+        <div style="font-size:11px;color:${c.dim};margin-top:2px;">关闭期间若筛选仍生效，开关条上给出「筛选中 · 清除」一键复位，避免隐形过滤。</div>
       </div>
     </div>
   </div>`);

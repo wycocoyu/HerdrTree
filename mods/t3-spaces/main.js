@@ -65,8 +65,8 @@ export default class Spaces extends View {
     this.machines = [];
     this.folded = new Set(JSON.parse(localStorage.getItem("machines.folded") ?? "[]"));
     this.foldedRepos = new Set(JSON.parse(localStorage.getItem("repos.folded") ?? "[]"));
-    this.switcherOpen = localStorage.getItem("spaces.switcherOpen") === "true";
-    this.chipsHeight = 0;
+    // Workspace layer can be hidden entirely: the toggle row below stays so it can be brought back.
+    this.layerOn = localStorage.getItem("spaces.layerOn") !== "false";
     this.lastFit = 0;
     this.refreshMachines(cx);
     cx.timer.every(15000, cx => this.refreshMachines(cx));
@@ -402,13 +402,9 @@ export default class Spaces extends View {
   fitSwitcher(spCount) {
     const node = (typeof props === "function" ? props() : null)?.node;
     if (!node) return;
-    let target;
-    if (this.switcherOpen) {
-      const rows = Math.max(1, Math.ceil((spCount + 1) / 2));
-      target = Math.min(390, 34 + rows * 50 + 8);
-    } else {
-      target = this.chipsHeight > 0 ? Math.min(184, Math.max(76, Math.ceil(this.chipsHeight) + 34)) : 144;
-    }
+    // header 28 + grid rows of 50 + bottom pad 8 + layer toggle row 30; off: the toggle row alone.
+    const rows = Math.max(1, Math.ceil((spCount + 1) / 2));
+    const target = this.layerOn ? Math.min(390, 34 + rows * 50 + 30) : 30;
     if (this.lastFit !== target) {
       this.lastFit = target;
       run("layout.resize", { id: node, px: target });
@@ -444,62 +440,10 @@ export default class Spaces extends View {
     const header = h_flex().id("spaces-heading").h(28).flex_none().pl(12).pr(8).items_center().justify_between()
       .text_size(11.5).font_medium().text_color(t.dim)
       .child(div().text_color(t.dim).child("工作区"))
-      .child(h_flex().gap(4).items_center()
-        .when(this.switcherOpen, (el) => el.child(h_flex().id("spaces-collapse").h(22).px(6).gap(3).items_center().rounded(6)
-          .text_size(11).text_color(t.dim).hover((s) => s.bg(t.hover).text_color(t.foreground))
-          .role("button").accessibility_label("收起工作区")
-          .on_click((_e, cx) => {
-            this.switcherOpen = false;
-            localStorage.setItem("spaces.switcherOpen", "false");
-            this.fitSwitcher(sp.length);
-            cx.notify();
-          })
-          .child("收起")
-          .child(svg("mods/workspace-chrome/chevron-down.svg").size(11))))
-        .child(div().id("space-new").size(22).flex_none().flex().items_center().justify_center().rounded(6)
-          .role("button").accessibility_label("新建 Space").hover((s) => s.bg(t.hover).text_color(t.foreground))
-          .on_click(() => newSpace()).child(svg("mods/workspace-chrome/plus.svg").size(13))));
+      .child(div().id("space-new").size(22).flex_none().flex().items_center().justify_center().rounded(6)
+        .role("button").accessibility_label("新建 Space").hover((s) => s.bg(t.hover).text_color(t.foreground))
+        .on_click(() => newSpace()).child(svg("mods/workspace-chrome/plus.svg").size(13)));
 
-    if (!this.switcherOpen) {
-      // Keep top ~8 workspaces visible as compact chips, ensuring any active/scoped space outside top 8 stays visible.
-      const limit = 8;
-      const head = sp.slice(0, limit);
-      const extraSelected = sp.slice(limit).filter((s) => scope.includes(s.id));
-      const shown = [...head, ...extraSelected.filter((s) => !head.some((h) => h.id === s.id))];
-      const hiddenCount = Math.max(0, sp.length - shown.length);
-
-      const chip = (id, label, selected, onClick, onRightClick) => h_flex().id(id).h(25).px(8).flex_none().items_center().rounded(7)
-        .text_size(12)
-        .when(selected, (el) => el.bg(t.selected).border_1().border_color(t.input).font_medium().text_color(t.foreground))
-        .when(!selected, (el) => el.border_1().border_color(t.chrome).text_color(t.muted).hover((s) => s.bg(t.hover).text_color(t.foreground)))
-        .role("button").accessibility_label(label)
-        .on_click(onClick)
-        .when(Boolean(onRightClick), (el) => el.on_mouse_down("right", onRightClick))
-        .child(div().max_w(136).truncate().child(label));
-
-      return v_flex().id("t3-spaces-switcher").size_full().min_h(0).bg(t.chrome).text_size(13)
-        .child(header)
-        .child(h_flex().id("workspace-chips-wrap").flex_wrap().w_full().px(8).pb(6).gap(4).items_center()
-          .on_size_change((size) => {
-            if (Math.abs((size.height ?? 0) - this.chipsHeight) >= 2) {
-              this.chipsHeight = size.height ?? 0;
-              this.fitSwitcher(sp.length);
-            }
-          })
-          .child(chip("space-chip-all", "全部", isAll, (e, cx) => this.pickScope(null, e.modifiers?.shift, cx)))
-          .children(shown.map((w) => chip(`space-chip-${w.id}`, w.name, scope.includes(w.id), (e, cx) => this.pickScope(w, e.modifiers?.shift, cx), () => this.menu(w))))
-          .when(hiddenCount > 0, (el) => el.child(h_flex().id("spaces-more").h(25).px(7).gap(3).flex_none().items_center().rounded(7)
-            .text_size(12).text_color(t.dim).hover((s) => s.bg(t.hover).text_color(t.foreground))
-            .role("button").accessibility_label(`展开其余 ${hiddenCount} 个工作区`)
-            .on_click((_e, cx) => {
-              this.switcherOpen = true;
-              localStorage.setItem("spaces.switcherOpen", "true");
-              this.fitSwitcher(sp.length);
-              cx.notify();
-            })
-            .child(`+${hiddenCount}`)
-            .child(svg("mods/workspace-chrome/chevron-down.svg").size(11)))));
-    }
 
     const items = [{ all: true, id: "__all__", name: "全部", tabCount: allTabs, busy: totalBusy }, ...sp.map((w) => ({
       all: false,
@@ -532,12 +476,41 @@ export default class Spaces extends View {
           .child(div().min_w(0).truncate().text_size(10.5).text_color(it.busy > 0 ? t.muted : t.dim).child(sub)));
     };
 
-    return v_flex().id("t3-spaces-switcher").size_full().min_h(0).bg(t.chrome).text_size(13)
-      .child(header)
-      .child(v_flex().id("workspace-grid").flex_1().min_h(0).overflow_y_scroll().px(8).pb(8).gap(6)
-        .children(rows.map((pair, idx) => h_flex().id(`workspace-row-${idx}`).w_full().gap(6)
-          .child(card(pair[0]))
-          .child(pair[1] ? card(pair[1]) : div().flex_1().min_w(0)))));
+    // Persistent design switch: hiding the layer keeps this row so it can be turned back on.
+    const sw = h_flex().id("spaces-layer-switch").w(24).h(14).flex_none().rounded_full().items_center()
+      .role("button").accessibility_label(this.layerOn ? "隐藏工作区层" : "显示工作区层")
+      .when(this.layerOn, (el) => el.bg(t.ansi2).justify_end())
+      .when(!this.layerOn, (el) => el.bg(t.input).justify_start())
+      .on_click((_e, cx) => {
+        this.layerOn = !this.layerOn;
+        localStorage.setItem("spaces.layerOn", this.layerOn ? "true" : "false");
+        this.fitSwitcher(sp.length);
+        cx.notify();
+      })
+      .child(div().size(10).mx(2).flex_none().rounded_full().bg(t.foreground));
+
+    const layerRow = h_flex().id("spaces-layer-row").h(26).flex_none().pl(12).pr(10).mt(2).gap(5).items_center()
+      .border_t(1).border_color(t.border)
+      .text_size(11).text_color(t.dim)
+      .child(svg("mods/workspace-chrome/settings.svg").size(11).flex_none())
+      .child("工作区层")
+      .when(!this.layerOn && scope.length > 0, (el) => el.child(h_flex().id("spaces-clear-scope").h(18).px(6).ml(4).flex_none().items_center().rounded(5)
+        .text_size(10.5).text_color(t.ansi3).hover((s) => s.bg(t.hover))
+        .role("button").accessibility_label("清除工作区筛选")
+        .on_click((e, cx) => this.pickScope(null, false, cx))
+        .child("筛选中 · 清除")))
+      .child(div().flex_1())
+      .child(sw);
+
+    const tree = v_flex().id("t3-spaces-switcher").size_full().min_h(0).bg(t.chrome).text_size(13);
+    if (this.layerOn) {
+      tree.child(header)
+        .child(v_flex().id("workspace-grid").flex_1().min_h(0).overflow_y_scroll().px(8).pb(8).gap(6)
+          .children(rows.map((pair, idx) => h_flex().id(`workspace-row-${idx}`).w_full().gap(6)
+            .child(card(pair[0]))
+            .child(pair[1] ? card(pair[1]) : div().flex_1().min_w(0)))));
+    }
+    return tree.child(layerRow);
   }
 
   render(cx) {
