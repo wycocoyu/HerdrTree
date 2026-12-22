@@ -99,6 +99,7 @@ test("switcher collapses to chips with +N toggle and expands to 2-column cards",
 test("clicking chip sets shared t3.scope and switches space, clicking 全部 clears scope", () => {
   const f = createFixture(4);
   let tree = f.render();
+  assert.notEqual(find(tree, "space-chip-s1").style.border_color, "transparent");
   find(tree, "space-chip-s2").handlers.on_click({ modifiers: {} }, f.cx);
   assert.equal(JSON.stringify(f.store["t3.scope"]), JSON.stringify(["s2"]));
   assert.ok(f.calls.some((c) => c[0] === "space.select" && c[1].id === "s2"));

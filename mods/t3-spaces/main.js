@@ -471,7 +471,7 @@ export default class Spaces extends View {
       const chip = (id, label, selected, onClick, onRightClick) => h_flex().id(id).h(25).px(8).flex_none().items_center().rounded(7)
         .text_size(12)
         .when(selected, (el) => el.bg(t.selected).border_1().border_color(t.input).font_medium().text_color(t.foreground))
-        .when(!selected, (el) => el.border_1().border_color("transparent").text_color(t.muted).hover((s) => s.bg(t.hover).text_color(t.foreground)))
+        .when(!selected, (el) => el.border_1().border_color(t.chrome).text_color(t.muted).hover((s) => s.bg(t.hover).text_color(t.foreground)))
         .role("button").accessibility_label(label)
         .on_click(onClick)
         .when(Boolean(onRightClick), (el) => el.on_mouse_down("right", onRightClick))
@@ -480,11 +480,10 @@ export default class Spaces extends View {
       return v_flex().id("t3-spaces-switcher").size_full().min_h(0).bg(t.chrome).text_size(13)
         .child(header)
         .child(h_flex().id("workspace-chips-wrap").flex_wrap().w_full().px(8).pb(6).gap(4).items_center()
-          .on_size_change((size, cx) => {
+          .on_size_change((size) => {
             if (Math.abs((size.height ?? 0) - this.chipsHeight) >= 2) {
               this.chipsHeight = size.height ?? 0;
               this.fitSwitcher(sp.length);
-              cx?.notify?.();
             }
           })
           .child(chip("space-chip-all", "全部", isAll, (e, cx) => this.pickScope(null, e.modifiers?.shift, cx)))
@@ -523,7 +522,7 @@ export default class Spaces extends View {
       return h_flex().id(it.all ? "space-card-all" : `space-card-${it.id}`).flex_1().min_w(0).h(44).px(8).gap(8).items_center().rounded(9)
         .border_1()
         .when(selected, (el) => el.bg(t.selected).border_color(t.input))
-        .when(!selected, (el) => el.bg(t.surface + "55").border_color(t.border + "44").hover((s) => s.bg(t.hover)))
+        .when(!selected, (el) => el.bg(t.surface.slice(0, 7) + "55").border_color(t.border.slice(0, 7) + "44").hover((s) => s.bg(t.hover)))
         .role("button").accessibility_label(it.name)
         .on_click((e, cx) => this.pickScope(it.all ? null : it.w, e.modifiers?.shift, cx))
         .when(!it.all, (el) => el.on_mouse_down("right", () => this.menu(it.w)))
