@@ -1,6 +1,6 @@
 import { View, div, svg, image } from "gpui-kit";
 import { h_flex } from "gpui-base";
-import { spaces, panes, agents, terminals, focused, run, openOverlay, theme, window, layout, settings, nextCommand, shared } from "herdr";
+import { spaces, panes, agents, terminals, focused, run, theme, window, layout, settings, nextCommand, shared } from "herdr";
 import { namer } from "./name.js";
 
 // With the focus list showing (t3-focus), an agent settled there isn't news: its done is left out.
@@ -32,7 +32,6 @@ function find(node, id) {
 
 export default class Tabs extends View {
   init(_props, cx) {
-    this.pressed = null;
     this.panels = JSON.parse(localStorage.getItem("panels") ?? "{}");
     // `t3-tabs.view` (cmd-shift-a in keys.json) switches between the tabs and the agent view.
     cx.spawn(async (cx) => {
@@ -103,10 +102,6 @@ export default class Tabs extends View {
   render() {
     const t = theme();
     const space = spaces().find(p => p.active);
-    const shown = space?.tabs ?? [];
-    const live = awake();
-    // Marked unread in the Focus list (its `unread` label) reads as done until looked at, as in the pane headers.
-    const unread = new Set(terminals().filter((k) => k.labels?.unread).map((k) => k.address));
     const ps = panes(), title = namer();
     // The agent view keeps the keyboard on its agent, so a split or new tab would land unseen.
     // A new shell or mod pane in this space brings the tabs back, focused; a new agent's (often an agent
@@ -128,29 +123,6 @@ export default class Tabs extends View {
     const stop = (_e, cx) => cx.stop_propagation();
     const button = (id, label, action) => div().id(id).size(26).flex_none().flex().items_center().justify_center().rounded(6).text_color(t.dim).hover(s => s.bg(t.hover).text_color(t.foreground))
       .on_mouse_down("left", stop).on_click(action).child(label);
-    const item = (c, i) => {
-      // A tab nobody named reads as its lead pane: the agent in it, else the focused one.
-      const mine = ps.filter(p => p.tab === c.id);
-      const lead = mine.find(p => p.status != null) ?? mine.find(p => p.focused) ?? mine[0];
-      const program = lead?.program;
-      const name = c.named ? c.name : lead ? title(lead) : "Terminal";
-      return h_flex().id(`tab-${c.id}`).h(28).px(8).gap(8).rounded(6).items_center().flex_none().text_size(13)
-        .bg(c.active ? t.selected : t.chrome).text_color(c.active ? t.foreground : t.muted)
-        .when(!c.active, el => el.hover(s => s.bg(t.hover)))
-        .on_mouse_down("left", (e, cx) => { cx.stop_propagation(); this.pressed = i; if (e.click_count === 2) run("tab.rename", { id: c.id }); })
-        .on_mouse_up("left", () => {
-          const from = this.pressed; this.pressed = null;
-          if (from !== null && from !== i) run("tab.move", { id: shown[from].id, index: space.tabs.findIndex(x => x.id === c.id) + 1 });
-          else run("tab.select", { id: c.id });
-        })
-        .on_mouse_down("right", (_e, cx) => { cx.stop_propagation(); openOverlay({ mod: "menu", kind: "popup", width: 200, props: { tab: "tab", target: { id: c.id, space: space.id } } }); })
-        .when(Boolean(program?.icon), el => el.child(program.tint ? svg(program.icon).size(14).text_color(t.muted) : image(program.icon).size(14)))
-        .child(div().max_w(170).truncate().child(c.zoomed ? `${name} Z` : name))
-        .when(c.status === "working", el => el.child(svg("mods/workspace-chrome/spinner.svg").size(12).flex_none().text_color(t.working).spin(900)))
-        .when(c.status === "blocked", el => el.child(blockedMark(t)))
-        .when((c.status === "done" && live.some(a => a.tab === c.id && a.status === "done")) || (c.status !== "working" && c.status !== "blocked" && live.some(a => a.tab === c.id && unread.has(a.address))), el => el.child(div().size(7).flex_none().rounded_full().bg(t.done)))
-        .when(c.active, el => el.child(div().id(`close-${c.id}`).text_color(t.dim).on_mouse_down("left", stop).on_click((_e, cx) => { cx.stop_propagation(); run("tab.close", { id: c.id }); }).child(svg("mods/pane/close.svg").size(12))));
-    };
     const root = layout(), sidebar = find(root, "sidebar"), w = window();
     // Old saved rails and a dragged-narrow sidebar can be smaller than the window buttons.
     const lightsPadding = w?.platform === "macos" && w.titlebar === "none" && !w.fullscreen && root?.traffic_lights
@@ -160,11 +132,10 @@ export default class Tabs extends View {
     const enabled = shared("workspace.panels") ?? ["files", "changes"];
     this.syncPanel(space, panel, body, enabled);
     return h_flex().size_full().min_w(0).px(8).pl(lightsPadding).gap(4).items_center().bg(t.chrome)
-      .on_mouse_up("left", () => { this.pressed = null; })
-      .on_scroll_wheel(e => { if (Math.abs(e.delta.y) >= 1) run(e.delta.y > 0 ? (agentView() ? "agent.prev" : "tab.prev") : (agentView() ? "agent.next" : "tab.next")); })
+      .on_scroll_wheel(e => { if (agentView() && Math.abs(e.delta.y) >= 1) run(e.delta.y > 0 ? "agent.prev" : "agent.next"); })
       .when(Boolean(sidebar?.hidden), el => el.child(this.sidebarToggle(t, stop)))
-      .child(agentView() ? this.agentBar(t, title, live)
-        : h_flex().id("tab-scroll").flex_1().min_w(0).h_full().items_center().gap(4).overflow_x_scroll().children(shown.map(item)))
+      .child(agentView() ? this.agentBar(t, title, awake())
+        : div().id("tab-spacer").flex_1().min_w(0).h_full())
       .when(Boolean(find(root, "view")), el => el.child(button("view-toggle", svg(`mods/workspace-chrome/${agentView() ? "layers" : "square"}.svg`).size(14), switchView)
         .role("button").accessibility_label(agentView() ? "Show tabs" : "Show one agent")))
       .child(button("tab-new", svg("mods/workspace-chrome/plus.svg").size(14), () => run("mod.open", { name: "t3-new-menu" })))
