@@ -9,8 +9,16 @@ export const groupedBySpace = () => shared("agents.sort") === "grouped";
 
 export function allSessions() {
   const reported = agents();
-  const byAddr = new Map(reported.map(a => [a.address, a]));
   const terms = new Map(terminals().map(t => [t.address, t]));
+  const enriched = reported.map(a => {
+    const labels = terms.get(a.address)?.labels;
+    return {
+      ...a,
+      agy_cid: labels?.["agy.cid"] || null,
+      agy_title: labels?.["agy.title"] || null,
+    };
+  });
+  const byAddr = new Map(enriched.map(a => [a.address, a]));
   const panesByTab = new Map();
   for (const p of panes()) {
     if (!p.terminal) continue;
@@ -24,6 +32,7 @@ export function allSessions() {
       for (const p of panesByTab.get(tab.id) ?? []) {
         if (byAddr.has(p.terminal) || !(p.program.agent || p.app)) continue;
         const term = terms.get(p.terminal);
+        const labels = term?.labels;
         const item = {
           address: p.terminal,
           pane: p.pane,
@@ -39,15 +48,17 @@ export function allSessions() {
           title: p.title,
           pane_name: p.name,
           seq: 0,
-          pinned: Boolean(term?.labels?.["herdr.pinned"]),
+          pinned: Boolean(labels?.["herdr.pinned"]),
           focused: p.focused,
+          agy_cid: labels?.["agy.cid"] || null,
+          agy_title: labels?.["agy.title"] || null,
         };
         byAddr.set(item.address, item);
         extra.push(item);
       }
     }
   }
-  return [...reported, ...extra];
+  return [...enriched, ...extra];
 }
 
 // Keep the same title rules as the shipped Agents list.
@@ -362,21 +373,88 @@ export class AgentList {
 
     const titles = labelsFor(ordered.map(({ agent }) => agent));
     const shown = focused()?.agent;
-    const groups = pinned.length ? [{ id: "pinned", label: "Pinned", members: pinned }] : [];
-    for (const item of rest) {
-      const { agent, state } = item;
-      const section = state ?? "idle";
-      const id = byPriority ? `status-${section}` : `space-${agent.space}`;
-      if (groups.at(-1)?.id === id) groups.at(-1).members.push(item);
-      else groups.push({ id, label: byPriority ? sections[section] : agent.space_name, members: [item], state: byPriority ? section : null });
+    const choices = helperChoices();
+    const renderItem = ({ agent: a }) => {
+      const kids = helpers.get(a.address);
+      const forced = kids.some(k => k.status === "blocked");
+      const folded = (choices[a.address] ?? layoutOptions().helpers === "folded") && !forced;
+      return [this.row(t, a, titles.get(a.address), kids, now, byPriority, folded, forced),
+        ...(folded ? [] : kids.map(k => this.subRow(t, a.address, k, shown, listed, byPriority)))];
+    };
+
+    const renderReqGroup = (reqKey, reqLabel, spaceName, members) => {
+      const foldId = `req-${reqKey}`;
+      const open = !this.folded.has(foldId);
+      const topState = members.reduce((top, item) => urgency(item.state) > urgency(top) ? item.state : top, "idle");
+      const header = h_flex().id(`agent-${foldId}`).h(28).px(8).gap(6).flex_none().items_center().rounded(7)
+        .hover(s => s.bg(t.hover)).cursor_pointer()
+        .tooltip([reqLabel, spaceName, `${members.length} sessions`].filter(Boolean).join(" · "))
+        .on_click((_e, cx) => {
+          if (open) this.folded.add(foldId);
+          else this.folded.delete(foldId);
+          cx.notify();
+        })
+        .child(svg("mods/workspace-chrome/layers.svg").size(13).flex_none().text_color(t.accent))
+        .child(div().flex_1().min_w(0).truncate().text_size(12).font_medium().text_color(t.foreground).child(reqLabel))
+        .when(byPriority && Boolean(spaceName) && spaceName !== "~", el =>
+          el.child(div().max_w(72).truncate().text_size(10.5).text_color(t.dim).child(spaceName)))
+        .child(div().flex_none().text_size(10.5).text_color(t.dim).child(String(members.length)))
+        .child(mark(t, topState, true))
+        .child(svg(`mods/workspace-chrome/chevron-${open ? "down" : "right"}.svg`).size(12).flex_none().text_color(t.dim));
+      if (!open) return [header];
+      return [
+        header,
+        v_flex().pl(10).ml(10).gap(1).border_l(1.5).border_color(t.border)
+          .children(members.flatMap(renderItem)),
+      ];
+    };
+
+    const reqBuckets = (items, keyPrefix) => {
+      const byReq = new Map();
+      const plain = [];
+      for (const item of items) {
+        const cid = item.agent.agy_cid;
+        if (!cid) { plain.push(item); continue; }
+        if (!byReq.has(cid)) byReq.set(cid, []);
+        byReq.get(cid).push(item);
+      }
+      const reqs = [...byReq.entries()].map(([cid, members]) => {
+        const title = members.map(m => m.agent.agy_title).find(Boolean) || `需求 ${cid.slice(0, 8)}`;
+        const spaceName = members.map(m => m.agent.space_name).find(s => s && s !== "~") || members[0].agent.space_name;
+        const maxUrgency = members.reduce((m, x) => Math.max(m, urgency(x.state)), 0);
+        const latestAt = members.reduce((m, x) => Math.max(m, this.changed[x.agent.address]?.at ?? 0), 0);
+        return { key: `${keyPrefix}-${cid}`, label: title, spaceName, members, maxUrgency, latestAt };
+      });
+      if (byPriority) reqs.sort((a, b) => b.maxUrgency - a.maxUrgency || b.latestAt - a.latestAt);
+      return { reqs, plain };
+    };
+
+    const groups = pinned.length ? [{ id: "pinned", label: "Pinned", members: pinned, reqs: [] }] : [];
+    if (byPriority) {
+      const { reqs, plain } = reqBuckets(rest, "all");
+      if (reqs.length) groups.push({ id: "agy-reqs", label: "需求", members: [], reqs, state: null });
+      for (const item of plain) {
+        const section = item.state ?? "idle";
+        const id = `status-${section}`;
+        if (groups.at(-1)?.id === id) groups.at(-1).members.push(item);
+        else groups.push({ id, label: sections[section], members: [item], reqs: [], state: section });
+      }
+    } else {
+      for (const item of rest) {
+        const id = `space-${item.agent.space}`;
+        if (groups.at(-1)?.id === id) groups.at(-1).members.push(item);
+        else groups.push({ id, label: item.agent.space_name, members: [item], reqs: [], state: null });
+      }
     }
-    return groups.flatMap(({ id, label, members, state }) => {
+
+    return groups.flatMap(({ id, label, members, reqs, state }) => {
       const idle = state === "idle";
       const open = idle ? this.idleOpen : !this.folded.has(id);
+      const count = reqs.length ? reqs.reduce((n, r) => n + r.members.length, 0) : members.length;
       const top = members.reduce((top, { agent }) => urgency(agent.status) > urgency(top) ? agent.status : top, null);
       const header = h_flex().id(`agent-section-${id}`).mt(4).h(26).px(8).gap(7).flex_none().items_center().text_size(11.5)
         .text_color(idle ? t.muted : t[state] ?? t.dim).child(div().font_medium().truncate().child(label))
-        .when(byPriority || !open, el => el.child(div().text_color(t.dim).child(String(members.length))))
+        .when(byPriority || !open, el => el.child(div().text_color(t.dim).child(String(count))))
         .rounded(7).hover(s => s.bg(t.hover)).cursor_pointer()
         .on_click((_e, cx) => {
           if (idle) {
@@ -389,15 +467,13 @@ export class AgentList {
         .child(div().flex_1())
         .when(!open && !byPriority && top && top !== "idle", el => el.child(mark(t, top, true)))
         .when(!open || idle, el => el.child(svg(`mods/workspace-chrome/chevron-${open ? "down" : "right"}.svg`).size(13).text_color(t.dim)));
-      const choices = helperChoices();
-      return [header, ...(open ? members.flatMap(({ agent: a }) => {
-        const kids = helpers.get(a.address);
-        const forced = kids.some(k => k.status === "blocked");
-        // Until the person chooses, the layout's option decides; a helper that needs you always shows.
-        const folded = (choices[a.address] ?? layoutOptions().helpers === "folded") && !forced;
-        return [this.row(t, a, titles.get(a.address), kids, now, byPriority, folded, forced),
-          ...(folded ? [] : kids.map(k => this.subRow(t, a.address, k, shown, listed, byPriority)))];
-      }) : [])];
+      if (!open) return [header];
+      if (reqs.length) return [header, ...reqs.flatMap(r => renderReqGroup(r.key, r.label, r.spaceName, r.members))];
+      if (!byPriority && id !== "pinned") {
+        const { reqs: spaceReqs, plain } = reqBuckets(members, id);
+        return [header, ...spaceReqs.flatMap(r => renderReqGroup(r.key, r.label, r.spaceName, r.members)), ...plain.flatMap(renderItem)];
+      }
+      return [header, ...members.flatMap(renderItem)];
     });
   }
 }
