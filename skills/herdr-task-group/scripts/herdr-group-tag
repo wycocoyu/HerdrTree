@@ -1,0 +1,185 @@
+#!/usr/bin/env python3
+"""Tag Herdr terminals with neutral herdr.group / herdr.group_title labels."""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import re
+import shutil
+import sqlite3
+import subprocess
+import sys
+from pathlib import Path
+
+HERDR_ADDR_RE = re.compile(r"^(?!term_)[tT]([0-9a-zA-Z]{1,5})$", re.IGNORECASE)
+
+
+def normalize_addr(addr: str) -> str:
+    m = HERDR_ADDR_RE.match((addr or "").strip())
+    return f"t{m.group(1).lower()}" if m else (addr or "").strip()
+
+
+def find_hc_bin() -> str:
+    for cand in (
+        os.environ.get("HC_BIN", "").strip(),
+        shutil.which("hc") or "",
+        os.path.expanduser("~/.local/bin/hc"),
+    ):
+        if cand and os.path.isfile(cand) and os.access(cand, os.X_OK):
+            return cand
+    return "hc"
+
+
+def resolve_agy_title(cid: str) -> str | None:
+    clean_cid = (cid or "").strip()
+    if not clean_cid:
+        return None
+    dirs = []
+    for raw in (
+        os.environ.get("ANTIGRAVITY_APP_DATA_DIR"),
+        os.path.expanduser("~/.gemini/antigravity"),
+        os.path.expanduser("~/.gemini/antigravity-cli"),
+        os.path.expanduser("~/.gemini/antigravity-ide"),
+    ):
+        if raw:
+            p = os.path.expanduser(raw)
+            if p not in dirs and os.path.isdir(p):
+                dirs.append(p)
+    for base in dirs:
+        db_path = os.path.join(base, "conversation_summaries.db")
+        if os.path.isfile(db_path):
+            try:
+                conn = sqlite3.connect(f"file:{db_path}?mode=ro", uri=True)
+                row = conn.execute(
+                    "SELECT title FROM conversation_summaries WHERE conversation_id=?",
+                    (clean_cid,),
+                ).fetchone()
+                conn.close()
+                if row and isinstance(row[0], str) and row[0].strip():
+                    return row[0].strip()
+            except sqlite3.Error:
+                # boundary: fail open if local AGY sqlite DB is unavailable
+                pass
+        pbtxt = os.path.join(base, "annotations", f"{clean_cid}.pbtxt")
+        if os.path.isfile(pbtxt):
+            try:
+                with open(pbtxt, "r", encoding="utf-8", errors="ignore") as f:
+                    for line in f:
+                        m = re.match(r'\s*title:\s*"(.*)"\s*$', line)
+                        if m and m.group(1).strip():
+                            return m.group(1).strip()
+            except OSError:
+                # boundary: fail open if pbtxt cannot be read
+                pass
+    return None
+
+
+def resolve_hc_terminal_title(addr: str) -> str | None:
+    norm = normalize_addr(addr)
+    if not norm:
+        return None
+    try:
+        res = subprocess.run(
+            [find_hc_bin(), "get", norm, "--json"],
+            capture_output=True,
+            text=True,
+            timeout=3.0,
+        )
+        if res.returncode != 0 or not res.stdout.strip():
+            return None
+        info = json.loads(res.stdout)
+    except (OSError, ValueError, subprocess.SubprocessError):
+        # boundary: fail open when hc daemon is unreachable
+        return None
+    labels = info.get("labels") if isinstance(info.get("labels"), dict) else {}
+    existing = labels.get("herdr.group_title") or labels.get("agy.title")
+    if isinstance(existing, str) and existing.strip():
+        return existing.strip()
+    where = labels.get("where")
+    if isinstance(where, str) and where.strip():
+        # labels.where is formatted as "<space> / <tab>"
+        return where.split(" / ", 1)[-1].strip() or where.strip()
+    fg = info.get("foreground") if isinstance(info.get("foreground"), dict) else {}
+    for cand in (info.get("name"), fg.get("title"), info.get("title")):
+        if isinstance(cand, str) and cand.strip():
+            return cand.strip()
+    return f"Lead {norm}"
+
+
+def resolve_group_context(
+    explicit_group: str | None = None,
+    explicit_title: str | None = None,
+    explicit_lead: str | None = None,
+) -> tuple[str | None, str | None, str | None]:
+    """Return (group_id, group_title, lead_terminal_to_also_tag)."""
+    if explicit_group and explicit_group.strip():
+        gid = explicit_group.strip()
+        title = explicit_title.strip() if explicit_title and explicit_title.strip() else gid
+        lead = normalize_addr(explicit_lead) if explicit_lead and explicit_lead.strip() else None
+        return gid, title, lead
+
+    agy_cid = (os.environ.get("ANTIGRAVITY_CONVERSATION_ID") or "").strip()
+    if agy_cid:
+        title = explicit_title.strip() if explicit_title and explicit_title.strip() else resolve_agy_title(agy_cid)
+        return agy_cid, title, None
+
+    hc_tid = normalize_addr(explicit_lead or os.environ.get("HC_TERMINAL_ID") or os.environ.get("HC_TERMINAL") or "")
+    if hc_tid:
+        title = explicit_title.strip() if explicit_title and explicit_title.strip() else resolve_hc_terminal_title(hc_tid)
+        return f"hc:{hc_tid}", title, hc_tid
+
+    return None, None, None
+
+
+def apply_group_labels(targets: list[str], group_id: str, group_title: str | None) -> list[str]:
+    clean_title = " ".join(str(group_title or "").split())[:120]
+    pairs = [f"herdr.group={group_id}"]
+    if clean_title:
+        pairs.append(f"herdr.group_title={clean_title}")
+    hc_bin = find_hc_bin()
+    tagged: list[str] = []
+    seen: set[str] = set()
+    for raw in targets:
+        addr = normalize_addr(raw)
+        if not addr or addr in seen:
+            continue
+        seen.add(addr)
+        res = subprocess.run([hc_bin, "label", addr, *pairs], capture_output=True, text=True, timeout=3.0)
+        if res.returncode == 0:
+            tagged.append(addr)
+    return tagged
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description="Group Herdr terminals under a shared herdr.group requirement tree")
+    parser.add_argument("terminals", nargs="+", help="Herdr terminal addresses to group (e.g. t12j t12r)")
+    parser.add_argument("--group", default=None, help="Explicit group ID (auto-detected from AGY or HC_TERMINAL_ID when omitted)")
+    parser.add_argument("--title", default=None, help="Human-readable group/requirement title")
+    parser.add_argument("--lead", default=None, help="Lead terminal ID to also include in the group (defaults to HC_TERMINAL_ID)")
+    parser.add_argument("--json", action="store_true", help="Print JSON summary")
+    args = parser.parse_args()
+
+    gid, gtitle, lead_addr = resolve_group_context(args.group, args.title, args.lead)
+    if not gid:
+        print(
+            "ERROR: cannot infer group ID (pass --group, or run inside AGY or Herdr HC_TERMINAL_ID)",
+            file=sys.stderr,
+        )
+        return 2
+
+    targets = list(args.terminals)
+    if lead_addr:
+        targets.insert(0, lead_addr)
+    tagged = apply_group_labels(targets, gid, gtitle)
+
+    if args.json:
+        print(json.dumps({"ok": bool(tagged), "group": gid, "title": gtitle, "tagged": tagged}, ensure_ascii=False))
+    else:
+        print(f"Tagged {len(tagged)} terminal(s) into group={gid} title={gtitle or '-'}: {', '.join(tagged)}")
+    return 0 if tagged else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

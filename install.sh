@@ -1,9 +1,11 @@
 #!/usr/bin/env sh
-# Install main-plus layout and mods into a Herdr app home directory.
+# Install main-plus layout, mods, keys, and bundled herdr-task-group skill.
 set -eu
 
 here=$(cd "$(dirname "$0")" && pwd)
 home=${HERDR_APP_HOME:-${XDG_CONFIG_HOME:-$HOME/.config}/herdr-app}
+bin_dir=${HERDR_BIN_DIR:-$HOME/.local/bin}
+skill_dirs=${HERDR_SKILL_DIRS:-"$HOME/.agents/skills:$HOME/.omp/agent/skills"}
 
 if [ ! -d "$home" ]; then
   echo "No Herdr home at $home. Start Herdr once or set HERDR_APP_HOME." >&2
@@ -38,6 +40,22 @@ section.update(ours)
 keys_path.write_text(json.dumps(data, indent=2) + "\n")
 print("keys.json: updated layout:main-plus bindings")
 PY
+fi
+
+# Install herdr-task-group CLI + skill for AGY/OMP/Claude/Codex discovery
+if [ -d "$here/skills/herdr-task-group" ]; then
+  chmod +x "$here/skills/herdr-task-group/scripts/herdr-group-tag"
+  mkdir -p "$bin_dir"
+  ln -sf "$here/skills/herdr-task-group/scripts/herdr-group-tag" "$bin_dir/herdr-group-tag"
+  OLD_IFS=$IFS
+  IFS=':'
+  for sdir in $skill_dirs; do
+    [ -n "$sdir" ] || continue
+    mkdir -p "$sdir"
+    rm -rf "$sdir/herdr-task-group"
+    ln -s "$here/skills/herdr-task-group" "$sdir/herdr-task-group"
+  done
+  IFS=$OLD_IFS
 fi
 
 echo "Installed main-plus into $home"

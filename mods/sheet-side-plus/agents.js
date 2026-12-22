@@ -7,15 +7,22 @@ const urgency = status => rank[status] ?? 0;
 const sections = { blocked: "Needs you", done: "Done", working: "Working", idle: "Idle" };
 export const groupedBySpace = () => shared("agents.sort") === "grouped";
 
+function groupOf(labels) {
+  return {
+    id: labels?.["herdr.group"] || labels?.["agy.cid"] || null,
+    title: labels?.["herdr.group_title"] || labels?.["agy.title"] || null,
+  };
+}
+
 export function allSessions() {
   const reported = agents();
   const terms = new Map(terminals().map(t => [t.address, t]));
   const enriched = reported.map(a => {
-    const labels = terms.get(a.address)?.labels;
+    const grp = groupOf(terms.get(a.address)?.labels);
     return {
       ...a,
-      agy_cid: labels?.["agy.cid"] || null,
-      agy_title: labels?.["agy.title"] || null,
+      agy_cid: grp.id,
+      agy_title: grp.title,
     };
   });
   const byAddr = new Map(enriched.map(a => [a.address, a]));
@@ -33,6 +40,7 @@ export function allSessions() {
         if (byAddr.has(p.terminal) || !(p.program.agent || p.app)) continue;
         const term = terms.get(p.terminal);
         const labels = term?.labels;
+        const grp = groupOf(labels);
         const item = {
           address: p.terminal,
           pane: p.pane,
@@ -50,8 +58,8 @@ export function allSessions() {
           seq: 0,
           pinned: Boolean(labels?.["herdr.pinned"]),
           focused: p.focused,
-          agy_cid: labels?.["agy.cid"] || null,
-          agy_title: labels?.["agy.title"] || null,
+          agy_cid: grp.id,
+          agy_title: grp.title,
         };
         byAddr.set(item.address, item);
         extra.push(item);
