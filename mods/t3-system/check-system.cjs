@@ -56,3 +56,53 @@ test("it starts agents when memory is fine, the reading is stale, or the agent r
     assert.equal(f.notes.length, 0);
   }
 });
+
+test("parseQuotas parses GPT (codex) and Devin windows without leaking account emails", () => {
+  const { parseQuotas } = load(["main.js"], { Date });
+  const raw = "codex user1@example.com 7d 21% | codex active@example.com* 5h 10% 7d 15% | devin dev@example.com* 1d 22% 7d 31%";
+  const parsed = parseQuotas(raw);
+  assert.equal(JSON.stringify(parsed), JSON.stringify([
+    { id: "gpt", label: "GPT", windows: [{ win: "5h", used: 10, remaining: 90 }, { win: "7d", used: 15, remaining: 85 }] },
+    { id: "devin", label: "Devin", windows: [{ win: "1d", used: 22, remaining: 78 }, { win: "7d", used: 31, remaining: 69 }] },
+  ]));
+  assert.ok(!JSON.stringify(parsed).includes("@"));
+  assert.equal(JSON.stringify(parseQuotas("")), "[]");
+});
+
+test("System renders anonymized quota row and resizes height only on transition", () => {
+  const calls = [];
+  const el = () => {
+    const node = { items: [], style: {} };
+    const proxy = new Proxy(node, {
+      get(t, k) {
+        if (k in t) return t[k];
+        return (...args) => {
+          if (k === "when") { if (args[0]) args[1](proxy); }
+          else if (k === "child") node.items.push(args[0]);
+          else if (k === "children") node.items.push(...args[0]);
+          else if (k === "id") node.key = args[0];
+          else node.style[k] = args.length === 1 ? args[0] : args;
+          return proxy;
+        };
+      },
+    });
+    return proxy;
+  };
+  const { Mod, parseQuotas } = load(["main.js"], {
+    Date,
+    div: el, h_flex: el, v_flex: el,
+    theme: () => ({ dim: "#1", muted: "#2", blocked: "#3", ansi3: "#4", chrome: "#5" }),
+    run: (name, args) => calls.push([name, args]),
+    exec: async () => ({ code: 1, stdout: "" }),
+    setShared() {},
+    checking: () => false,
+  });
+  const mod = new Mod();
+  mod.init({}, { timer: { every() {} }, spawn() {} });
+  mod.render();
+  assert.equal(JSON.stringify(calls.pop()), JSON.stringify(["layout.resize", { id: "system", px: 28 }]));
+  mod.quotas = parseQuotas("codex a@b.com 7d 21% | devin c@d.com* 1d 22% 7d 31%");
+  const tree = mod.render();
+  assert.equal(JSON.stringify(calls.pop()), JSON.stringify(["layout.resize", { id: "system", px: 48 }]));
+  assert.ok(!JSON.stringify(tree).includes("@"));
+});

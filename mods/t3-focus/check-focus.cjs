@@ -60,7 +60,7 @@ function fixture() {
   const env = {
     View: class {}, div: element, image: element, svg: element, v_flex: element, h_flex: element,
     Popover: { new: element }, Popup: { new: (id, trigger) => element().id(id).child(trigger) }, Input: { new: element }, Button: { new: element },
-    InputState: { new: () => ({ on() {}, value: () => "", set_value() {}, focus() {} }) },
+    InputState: { new: () => { let v = ""; return { on() {}, value: () => v, set_value: (x) => { v = x; }, focus() {} }; } },
     CalendarState: { new: () => {
       let v = null;
       const week = [1, 2, 3, 4, 5, 6, 7].map((d) => `2026-11-0${d}`);
@@ -471,4 +471,29 @@ test("external herdr.group / agy.cid with 2+ siblings collapses into one titled 
   assert.ok(texts(find(f.tree, "card-t20")).includes("1222 | 分析 | 需求标题"));
   assert.ok(find(f.tree, "subrow-t20-t20"));
   assert.ok(find(f.tree, "subrow-t20-t21"));
+});
+
+test("sessionSearch filters cards by title, member [tN] address, and settled status", () => {
+  const f = fixture(), a = f.add("t30", "idle", 200), b = f.add("t31", "idle", 300);
+  const child = f.add("t32", "working", 400);
+  f.mod.workOpen = true;
+  f.terms[0].labels = { "herdr.group": "grp-1", "herdr.group_title": "Alpha Feature" };
+  f.terms[2].labels = { "herdr.group": "grp-1", "herdr.group_title": "Alpha Feature" };
+  f.terms[1].labels = { settled: "100:1" };
+  f.render(1200);
+  assert.deepEqual(f.working(), ["t32"]);
+
+  f.mod.sessionSearch.set_value("t30");
+  f.render(1210);
+  assert.deepEqual(f.working(), ["t32"], "searching absorbed sibling keeps its grouped parent card");
+  assert.equal(find(f.tree, "card-t31"), null);
+
+  f.mod.sessionSearch.set_value("t31");
+  f.render(1220);
+  assert.deepEqual(f.working(), []);
+  assert.ok(find(f.tree, "slim-t31"), "searching matches settled rows automatically");
+
+  f.calls.length = 0;
+  f.mod.pickSession(f.cx);
+  assert.equal(JSON.stringify(f.calls.pop()), JSON.stringify(["agent.focus", { terminal: "t31" }]));
 });
