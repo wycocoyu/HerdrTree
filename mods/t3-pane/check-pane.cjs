@@ -82,9 +82,12 @@ assert.equal(named(), "Release");
 tab.named = false; pane.title = "π - Review PR";
 assert.equal(named(), "π - Review PR");
 pane.title = "pi";
-assert.equal(named(), "Pi");
+assert.equal(named(), "Pi · project");
 tab.named = true; props = { pane: "p3" };
-assert.equal(named(), "zsh");
+assert.equal(named(), "zsh · project");
+shell.branch = "feat-auto";
+assert.equal(named(), "project · feat-auto");
+delete shell.branch;
 
 // A settled agent's done dot goes only while the Focus list shows.
 props = { pane: "p2" }; pane.status = "done"; header.hovered = false;

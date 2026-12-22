@@ -115,6 +115,7 @@ function createTabsFixture() {
     window: () => ({ platform: "macos", titlebar: "none", fullscreen: false }),
     layout: () => ({ children: Object.values(slots), traffic_lights: [20, 20] }),
     settings: () => ({ zoom: 1 }),
+    home: () => "/home/test",
     nextCommand: () => new Promise(() => {}),
     shared: () => undefined,
     localStorage: {

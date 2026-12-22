@@ -248,6 +248,9 @@ export default class Focus extends View {
     this.search = InputState.new({ placeholder: "搜索 Space…" });
     this.search.on("change", (_e, cx) => cx.notify());
     this.search.on("submit", (_e, cx) => this.pick(this.matches()[0], false, cx));
+    this.sessionSearch = InputState.new({ placeholder: "搜索会话 / [tN]…" });
+    this.sessionSearch.on("change", (_e, cx) => cx.notify());
+    this.sessionSearch.on("submit", (_e, cx) => this.pickSession?.(cx));
     // Takes the keyboard while a row is lifted, so Esc can put it back.
     this.keys = cx.focus_handle();
     // "Working 9s" counts up only while such a card shows.
@@ -521,6 +524,28 @@ export default class Focus extends View {
       }
     }
     const list = scopedRaw.filter((a) => !absorbed.has(a.address));
+    const title = namer();
+    const query = this.sessionSearch.value().trim().toLowerCase();
+    const matchesQuery = (a) => {
+      if (!query) return true;
+      const pane = ps.find((p) => p.pane === a.pane);
+      const members = tabKids.get(a.address) ?? [];
+      const hay = [
+        a.address,
+        reqTitleMap.get(a.address),
+        title(a),
+        a.space_name,
+        a.program?.name,
+        pane?.branch,
+        pane?.cwd,
+        ...members.flatMap((m) => {
+          const mp = ps.find((p) => p.pane === m.pane);
+          return [m.address, title(m), m.program?.name, mp?.branch, mp?.cwd];
+        }),
+      ].filter(Boolean).join(" ").toLowerCase();
+      return hay.includes(query);
+    };
+    const visibleList = query ? list.filter(matchesQuery) : list;
     const listed = new Map(every.map((a) => [a.address, a.status]));
     for (const [k, v] of Object.entries(this.pending)) if (!term.has(k) || (term.get(k).labels?.settled ?? "") === v) delete this.pending[k];
     const settledAt = (a) => {
@@ -580,11 +605,11 @@ export default class Focus extends View {
     // longest-working one's.
     const started = (a) => mark(a)?.at || (a.status === "working" ? term.get(a.address)?.status_ms
       : Math.min(Infinity, ...this.descendants(all, a.address).filter((k) => kidStatus(k, listed) === "working").map((k) => k.status_ms).filter(Boolean)));
-    const pinned = pins.map((p) => list.find((a) => a.address === p)).filter((a) => a && !snoozedAt(a));
+    const pinned = pins.map((p) => visibleList.find((a) => a.address === p)).filter((a) => a && !snoozedAt(a));
     // A card just snoozed keeps its place while it folds away.
-    const rest = list.filter((a) => !pins.includes(a.address) && (!snoozedAt(a) || this.leaving[a.address]));
+    const rest = visibleList.filter((a) => !pins.includes(a.address) && (!snoozedAt(a) || this.leaving[a.address]));
     // Snoozed, soonest to wake first, as T3's shelf.
-    const zz = list.filter(snoozedAt).sort((x, y) => snoozedAt(x)[0] - snoozedAt(y)[0] || byAddress(x, y));
+    const zz = visibleList.filter(snoozedAt).sort((x, y) => snoozedAt(x)[0] - snoozedAt(y)[0] || byAddress(x, y));
     // Rows that just left the shelf (woke, ended, filtered out) fold away where they were.
     const zNow = new Set(zz.map((a) => a.address));
     for (const p of this.prevZ ?? []) {
@@ -603,6 +628,12 @@ export default class Focus extends View {
     // The cards as they read: what Settle moves on through and cmd-1..9 jump to.
     const deck = [...pinned, ...busyRows, ...out.filter((x) => !this.leaving[x.address])];
     this.jump = (n) => deck[n - 1] && run("agent.focus", { terminal: deck[n - 1].address });
+    this.pickSession = (cx) => {
+      if (!query) { run("mod.open", { name: "picker" }); return; }
+      const hit = deck[0] ?? zz[0] ?? put[0];
+      if (hit) run("agent.focus", { terminal: hit.address });
+      cx?.notify();
+    };
     // The PR badge's branches: each card's pane folder and branch (a new branch is a new key, asked at once).
     // ponytail: keyed by folder, not repo root; two panes in one repo's subfolders ask gh twice.
     const prWhere = (a) => {
@@ -620,7 +651,6 @@ export default class Focus extends View {
     const find = (n) => n?.id === "sidebar-lists" ? n : (n?.children ?? []).map(find).find(Boolean);
     if (find(layout())?.active !== "lists") setAgentOrder([...new Set([...pinned, ...work, ...out, ...zz, ...put].map((a) => a.address))]);
 
-    const title = namer();
     // What an agent is told about another: one line, with how to read it.
     const refText = (a) => {
       const dir = ps.find((p) => p.pane === a.pane)?.cwd, h = home();
@@ -770,7 +800,8 @@ export default class Focus extends View {
     // it pushes the page's last row out of sight.
     const fromPage = from === "settled" && put.indexOf(lifted) < this.limit;
     const size = this.limit + (fromPage && plan ? 1 : 0) - (plan?.section === "settled" && from !== "settled" ? 1 : 0);
-    const page = this.open ? put.slice(0, size) : [];
+    const showSettled = this.open || Boolean(query);
+    const page = showSettled ? put.slice(0, size) : [];
     const rows = [...page, ...put.filter((a) => a.focused && !page.includes(a))];
 
     const aim = (to, cx) => {
@@ -1300,7 +1331,7 @@ export default class Focus extends View {
       })
       .child(this.clearing ? `确认清理 ${doomed.length} 个？` : "清理");
     const tail = v_flex().id("settled").flex_none()
-      .child(shelf("settled-header", "已收起", put.length, this.open, () => {
+      .child(shelf("settled-header", "已收起", put.length, showSettled, () => {
         this.open = !this.open;
         this.limit = FIRST;
         localStorage.setItem("open", String(this.open));
@@ -1310,7 +1341,7 @@ export default class Focus extends View {
       .when(dragging && others(rows).length === 0 && !(rows.length > 0 && !plan), (el) => el
         .child(plan?.gap === "head-settled" ? gap("head-settled") : placeholder("settled", "已收起")))
       .children(lane("settled", rows, (a) => slim(a), 0))
-      .when(this.open && put.length > this.limit, (el) => el.child(h_flex().id("settled-more").h(30).px(10).gap(8).flex_none().items_center().rounded(8)
+      .when(showSettled && put.length > this.limit && !query, (el) => el.child(h_flex().id("settled-more").h(30).px(10).gap(8).flex_none().items_center().rounded(8)
         .text_color(t.dim).hover((s) => s.bg(t.hover).text_color(t.foreground))
         .role("button").accessibility_label("展开更多已收起会话")
         .on_click((_e, cx) => {
@@ -1367,12 +1398,16 @@ export default class Focus extends View {
           .children(this.matches().map(choice))
           .when(this.matches().length === 0, (el) => el.child(div().px(8).py(6).text_color(t.dim).child("无匹配 Space")))));
     // Right edge as the brand bar's above (pr 10), so the two rows of icons line up.
-    const top = h_flex().id("focus-top").h(32).pl(8).pr(10).gap(2).flex_none().items_center()
-      .child(h_flex().id("focus-search").flex_1().h(26).px(10).gap(8).items_center().rounded(6)
-        .text_color(lit("focus-search", t.dim)).hover((s) => s.bg(t.hover)).on_hover(glow("focus-search"))
-        .role("button").accessibility_label("搜索").on_click(() => run("mod.open", { name: "picker" }))
-        .child(svg("mods/workspace-chrome/search.svg").size(14).flex_none().text_color(lit("focus-search", t.dim)))
-        .child(div().child("搜索")))
+    const top = h_flex().id("focus-top").h(32).pl(8).pr(10).gap(4).flex_none().items_center()
+      .child(h_flex().id("focus-search").flex_1().min_w(0).h(26).px(8).gap(6).items_center().rounded(6)
+        .bg(t.background).border(1).border_color(query ? t.accent : t.border)
+        .child(svg("mods/workspace-chrome/search.svg").size(14).flex_none().text_color(query ? t.foreground : t.dim))
+        .child(Input.new(this.sessionSearch).flex_1().min_w(0).h_full().text_size(12).text_color(t.foreground))
+        .when(Boolean(query), (el) => el.child(div().id("focus-search-clear").size(18).flex_none().flex().items_center().justify_center().rounded(4)
+          .text_color(t.dim).hover((s) => s.bg(t.hover).text_color(t.foreground))
+          .role("button").accessibility_label("清除搜索")
+          .on_click((_e, cx) => { this.sessionSearch.set_value(""); cx.notify(); })
+          .child(svg("mods/t3-pane/close.svg").size(10)))))
       .child(filter)
       .child(tool("focus-new-space", "新建 Space", "folder-plus", () => newSpace()))
       // The layout passes its own menu; docked alone, the shipped one.
@@ -1429,7 +1464,7 @@ export default class Focus extends View {
           .child(plan?.gap === "head-active" ? gap("head-active") : placeholder("active", "待处理")))
         .children(lane("active", out, (a) => card(a), 2))
         .when(out.length === 0 && !dragging, (el) => el.child(div().px(10).py(8).text_size(12).text_color(t.dim)
-          .child(every.length ? "暂无待处理会话" : "暂无会话状态，终端汇报状态后将自动显示")))
+          .child(query ? "无匹配会话" : every.length ? "暂无待处理会话" : "暂无会话状态，终端汇报状态后将自动显示")))
         // While dragging, Settled shows even empty: it's where a drop settles.
         // The free space above the shelves pushes them to the bottom; a drag over it lands in Active, as T3's
         // nearest-row drop does.
