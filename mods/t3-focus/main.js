@@ -200,7 +200,7 @@ export default class Focus extends View {
     // it had ended then, and for one that just stopped, when its run started.
     this.changed = JSON.parse(localStorage.getItem("changes") ?? "{}");
     this.open = localStorage.getItem("open") === "true";
-    this.workOpen = localStorage.getItem("working-open") === "true";
+    this.workOpen = localStorage.getItem("working-open") !== "false";
     this.folded = new Set(JSON.parse(localStorage.getItem("focus.folded") ?? "[]"));
     this.limit = FIRST;
     // Settled labels written but not back from the core yet: address → value ("" = removed).
@@ -598,10 +598,10 @@ export default class Focus extends View {
     const out = rest.filter((a) => !settledAt(a) && !working(a)).sort(newest);
     const work = rest.filter((a) => !settledAt(a) && working(a)).sort((x, y) => begun(y) - begun(x) || byAddress(x, y));
     const put = rest.filter(settledAt).sort((x, y) => settledAt(y)[0] - settledAt(x)[0] || byAddress(x, y));
-    // Shelves fold by default on this screen; the one in view stays out even folded or past the page, so it's never lost.
+    // Keep Working cards above Active so running work stays at the top instead of sinking to the bottom.
     const busyRows = this.workOpen ? work : work.filter((a) => a.focused);
     // The cards as they read: what Settle moves on through and cmd-1..9 jump to.
-    const deck = [...pinned, ...out.filter((x) => !this.leaving[x.address]), ...busyRows];
+    const deck = [...pinned, ...busyRows, ...out.filter((x) => !this.leaving[x.address])];
     this.jump = (n) => deck[n - 1] && run("agent.focus", { terminal: deck[n - 1].address });
     // The PR badge's branches: each card's pane folder and branch (a new branch is a new key, asked at once).
     // ponytail: keyed by folder, not repo root; two panes in one repo's subfolders ask gh twice.
@@ -618,7 +618,7 @@ export default class Focus extends View {
     const targets = (a) => this.selected.has(a.address) ? deck.filter((x) => this.selected.has(x.address)) : [a];
     // agent.next goes as the list reads. Only while this list shows: the agents list (t3-agents) sets its own.
     const find = (n) => n?.id === "sidebar-lists" ? n : (n?.children ?? []).map(find).find(Boolean);
-    if (find(layout())?.active !== "lists") setAgentOrder([...new Set([...pinned, ...out, ...work, ...zz, ...put].map((a) => a.address))]);
+    if (find(layout())?.active !== "lists") setAgentOrder([...new Set([...pinned, ...work, ...out, ...zz, ...put].map((a) => a.address))]);
 
     const title = namer();
     // What an agent is told about another: one line, with how to read it.
@@ -1237,14 +1237,15 @@ export default class Focus extends View {
       .child(svg(`mods/workspace-chrome/chevron-${open ? "down" : "right"}.svg`).size(12).flex_none());
 
     this.ticking = busyRows.length > 0 || pinned.some(working);
-    // The first shelf takes the free space above it, so both sit at the bottom.
-    const shelves = v_flex().id("shelves").pt(12).flex_none()
+    const workingSection = v_flex().id("working-section").flex_none()
       .when(work.length > 0, (el) => el
         .child(shelf("working-header", "运行中", work.length, this.workOpen, () => {
           this.workOpen = !this.workOpen;
           localStorage.setItem("working-open", String(this.workOpen));
         }).on_mouse_move((_e, cx) => aim(null, cx)))
-        .child(v_flex().gap(2).children(busyRows.map((a) => card(a)))))
+        .child(v_flex().gap(2).children(busyRows.map((a) => card(a)))));
+    // Snoozed and Settled sit at the bottom; Working stays up top above Active.
+    const shelves = v_flex().id("shelves").pt(12).flex_none()
       .when(zrows.length > 0, (el) => el
         .child(shelf("snoozed-header", "已延后", zz.length, this.dozeOpen, () => {
           this.dozeOpen = !this.dozeOpen;
@@ -1422,6 +1423,7 @@ export default class Focus extends View {
         .child(boundary("pinned", "已置顶", "pinned", pinTo(others(pinned)[0]?.address)))
         .child(gap("head-pinned"))
         .children(lane("pinned", pinned, (a) => card(a), 2))
+        .child(workingSection)
         .child(boundary("active", "待处理", "active", { section: "active" }))
         .when(dragging && others(out).length === 0 && !(out.length > 0 && !plan), (el) => el
           .child(plan?.gap === "head-active" ? gap("head-active") : placeholder("active", "待处理")))
