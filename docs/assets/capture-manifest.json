@@ -1,0 +1,23 @@
+{
+  "repo": "wycocoyu/HerdrTree",
+  "source": "tools/render-assets.mjs + layouts/herdr-t3.json",
+  "data": "illustrative",
+  "scale": 2,
+  "files": [
+    {
+      "file": "hero-zh.png",
+      "width": 1180,
+      "height": 720
+    },
+    {
+      "file": "workspace-switcher-zh.png",
+      "width": 1060,
+      "height": 520
+    },
+    {
+      "file": "lead-and-menu-zh.png",
+      "width": 1060,
+      "height": 520
+    }
+  ]
+}
