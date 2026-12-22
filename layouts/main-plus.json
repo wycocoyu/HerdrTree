@@ -441,5 +441,10 @@
     12,
     16
   ],
-  "preview": "mods/sheet-tabs/preview.svg"
+  "preview": "mods/sheet-tabs/preview.svg",
+  "colors": {
+    "chrome": "#16191d",
+    "background": "#171a1f",
+    "border": "#262a33"
+  }
 }
