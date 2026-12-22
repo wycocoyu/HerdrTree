@@ -443,8 +443,19 @@
   ],
   "preview": "mods/sheet-tabs/preview.svg",
   "colors": {
-    "chrome": "#16191d",
-    "background": "#171a1f",
-    "border": "#262a33"
+    "chrome": "#272b33",
+    "background": "#2d323b",
+    "surface": "#353b46",
+    "raised": "#3d4451",
+    "popover": "#323742",
+    "hover": "#ffffff12",
+    "selected": "#3b4252",
+    "border": "#464e5d",
+    "input": "#4f5869",
+    "accent": "#60a5fa",
+    "foreground": "#eef1f6",
+    "terminal_foreground": "#e8ecf2",
+    "muted": "#b8c0cc",
+    "dim": "#8e97a6"
   }
 }
