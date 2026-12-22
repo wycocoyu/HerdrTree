@@ -113,7 +113,10 @@ function heroHtml() {
       </div>
       <!-- Focus cards -->
       <div style="flex:1;padding:6px 8px;display:flex;flex-direction:column;gap:6px;overflow:hidden;">
-        <!-- Lead grouped card -->
+        <div style="padding:2px 6px;display:flex;justify-content:space-between;font-size:11px;color:${c.dim};font-weight:500;">
+          <span>运行中</span><span>1 ⌄</span>
+        </div>
+        <!-- Lead grouped card (Working at top) -->
         <div style="border-radius:10px;background:${c.selected};border:1px solid ${c.border};box-shadow:0 1px 3px rgba(31,35,40,0.06);padding:9px 10px;">
           <div style="display:flex;align-items:center;gap:6px;font-size:11.5px;color:${c.dim};margin-bottom:3px;">
             <span class="avatar avatar-sm" style="background:#1b8a7e;">O</span>
@@ -170,7 +173,7 @@ function heroHtml() {
       </div>
       <!-- Bottom shelves & Settings -->
       <div style="padding:4px 12px 6px;font-size:11.5px;color:${c.dim};display:flex;flex-direction:column;gap:6px;">
-        <div style="display:flex;justify-content:space-between;"><span>运行中</span><span>1 &gt;</span></div>
+        <div style="display:flex;justify-content:space-between;"><span>已延后</span><span>1 &gt;</span></div>
         <div style="display:flex;justify-content:space-between;"><span>已收起</span><span>4 &gt;</span></div>
       </div>
       <div style="height:38px;border-top:1px solid ${c.border};padding:0 12px;display:flex;align-items:center;gap:8px;font-size:12.5px;color:${c.muted};">

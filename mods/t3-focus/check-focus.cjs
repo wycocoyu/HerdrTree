@@ -107,7 +107,7 @@ function fixture() {
     f.tree = f.mod.render(cx);
     return f.tree;
   };
-  f.working = () => cards(find(f.tree, "shelves"));
+  f.working = () => cards(find(f.tree, "working-section"));
   f.active = () => cards(find(f.tree, "focus-list")).filter((a) => !f.working().includes(a) && !f.pins.includes(a));
   f.event = (id, name, e = {}) => {
     const node = find(f.tree, id);
@@ -157,7 +157,7 @@ test("a short absence and a restart keep each agent's place", () => {
   f.render(1600); a.status = "done"; f.render(2000); f.render(4100);
   assert.deepEqual(f.order, ["A", "C", "B"]);
   f.rows = [b, c]; b.status = "working"; f.render(4200);
-  f.rows = [a, b, c]; f.render(4300); assert.deepEqual(f.order, ["A", "C", "B"]);
+  f.rows = [a, b, c]; f.render(4300); assert.deepEqual(f.order, ["B", "A", "C"]);
   const g = fixture(); g.data = f.data; g.rows = f.rows; g.terms = f.terms; g.mod.init({}, g.cx);
   g.render(4400); assert.deepEqual(g.order, f.order);
   f.terms[0].state = "exited"; f.rows = [b, c]; c.status = "working"; f.render(4500);
@@ -270,14 +270,25 @@ test("snoozing folds the card out of Active as its shelf row grows in; waking re
   assert.equal(f.notifications.length, 1);
 });
 
-test("cmd-1..9 jump to the cards as they read: pinned, Active, then the Working shown; the hint shows on hover", async () => {
+test("cmd-1..9 jump to the cards as they read: pinned, Working, then Active; the hint shows on hover", async () => {
   const f = fixture(); f.add("A", "idle", 300); f.add("B", "idle", 200); f.add("P", "idle", 100); f.add("W", "working"); f.pins = ["P"];
   f.render(); f.mod.hovered = "B"; f.render();
-  assert.ok(texts(find(f.tree, "jump-B")).includes("⌘3")); assert.equal(find(f.tree, "jump-A"), null);
-  f.commands.push("jump-1", "jump-3", "jump-4", "jump-9"); f.jobs[0](f.cx); await new Promise((r) => setImmediate(r));
-  assert.deepEqual(f.calls.map((c) => c[1].terminal), ["P", "B"]); // W's shelf is folded; nothing is 9th
-  f.mod.workOpen = true; f.render(); f.mod.jump(4);
-  assert.equal(f.calls.at(-1)[1].terminal, "W");
+  assert.ok(texts(find(f.tree, "jump-B")).includes("⌘4")); assert.equal(find(f.tree, "jump-A"), null);
+  f.commands.push("jump-1", "jump-2", "jump-4", "jump-9"); f.jobs[0](f.cx); await new Promise((r) => setImmediate(r));
+  assert.deepEqual(f.calls.map((c) => c[1].terminal), ["P", "W", "B"]); // Working is at the top before Active
+  f.mod.workOpen = false; f.render(); f.mod.jump(3);
+  assert.equal(f.calls.at(-1)[1].terminal, "B");
+});
+
+test("Working section renders at the top before Active and stays above active-rest spacer", () => {
+  const f = fixture(); f.add("A", "idle", 200); f.add("W", "working", 300);
+  const tree = f.render();
+  const list = find(tree, "focus-list");
+  const ids = list.items.map((n) => n?.key).filter(Boolean);
+  assert.ok(ids.indexOf("working-section") >= 0);
+  assert.ok(ids.indexOf("working-section") < ids.indexOf("active-rest"));
+  assert.deepEqual(f.working(), ["W"]);
+  assert.deepEqual(f.order, ["W", "A"]);
 });
 
 test("Mark unread brings a settled agent back to Active as Done until it's next looked at", () => {
