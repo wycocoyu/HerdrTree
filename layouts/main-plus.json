@@ -441,5 +441,22 @@
     12,
     16
   ],
-  "preview": "mods/sheet-tabs/preview.svg"
+  "preview": "mods/sheet-tabs/preview.svg",
+  "theme": "atom-one-dark",
+  "colors": {
+    "chrome": "#1c2026",
+    "background": "#22272e",
+    "surface": "#272c35",
+    "raised": "#2d333d",
+    "popover": "#262b33",
+    "hover": "#ffffff0f",
+    "selected": "#313846",
+    "border": "#333945",
+    "input": "#3a4150",
+    "accent": "#61afef",
+    "foreground": "#e6edf3",
+    "terminal_foreground": "#dce3ec",
+    "muted": "#b4bcc8",
+    "dim": "#828b99"
+  }
 }
