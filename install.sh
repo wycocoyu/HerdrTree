@@ -12,12 +12,17 @@ if [ ! -d "$home" ]; then
   exit 1
 fi
 
-mkdir -p "$home/layouts" "$home/mods"
-cp "$here/layouts/main-plus.json" "$home/layouts/"
+mkdir -p "$home/layouts" "$home/mods" "$home/themes"
+cp "$here/layouts/main-plus.json" "$here/layouts/herdr-t3.json" "$here/layouts/herdr-t3.svg" "$home/layouts/"
+if [ -f "$here/themes/herdr-t3.json" ]; then
+  cp "$here/themes/herdr-t3.json" "$home/themes/"
+fi
 
-for mod in sheet-side-plus sheet-pane-id; do
+for mod_dir in "$here/mods"/*; do
+  [ -d "$mod_dir" ] || continue
+  mod=$(basename "$mod_dir")
   rm -rf "$home/mods/$mod"
-  cp -R "$here/mods/$mod" "$home/mods/"
+  cp -R "$mod_dir" "$home/mods/"
   rm -f "$home/mods/$mod/jsconfig.json" "$home/mods/$mod"/*.d.ts
 done
 
@@ -32,13 +37,16 @@ import json, pathlib, sys
 keys_path, ours_path, agents_list_dir = map(pathlib.Path, sys.argv[1:4])
 data = json.loads(keys_path.read_text()) if keys_path.exists() else {}
 bundle = json.loads(ours_path.read_text())
-section = data.setdefault("layout:main-plus", {})
-ours = dict(bundle.get("layout:main-plus", {}))
-if not agents_list_dir.is_dir() and ours.get("alt-f") == "mod.open:agents-list":
-    ours["alt-f"] = "app.palette"
-section.update(ours)
+for section_name in ("layout:main-plus", "layout:herdr-t3"):
+    if section_name not in bundle:
+        continue
+    section = data.setdefault(section_name, {})
+    ours = dict(bundle[section_name])
+    if not agents_list_dir.is_dir() and ours.get("alt-f") == "mod.open:agents-list":
+        ours["alt-f"] = "app.palette"
+    section.update(ours)
 keys_path.write_text(json.dumps(data, indent=2) + "\n")
-print("keys.json: updated layout:main-plus bindings")
+print("keys.json: updated layout:main-plus and layout:herdr-t3 bindings")
 PY
 fi
 
@@ -58,5 +66,5 @@ if [ -d "$here/skills/herdr-task-group" ]; then
   IFS=$OLD_IFS
 fi
 
-echo "Installed main-plus into $home"
-echo "Switch with: herdr-app do layout.switch --name main-plus"
+echo "Installed main-plus and herdr-t3 into $home"
+echo "Switch with: herdr-app do layout.switch --name herdr-t3  (or main-plus)"
