@@ -39,7 +39,7 @@ const kidStatus = (k, listed) => {
 // As T3's sidebar times: no "ago", nothing past days.
 function ago(ms, now) {
   const m = Math.floor((now - ms) / 60000);
-  if (m < 1) return "just now";
+  if (m < 1) return "刚刚";
   if (m < 60) return `${m}m`;
   if (m < 1440) return `${Math.floor(m / 60)}h`;
   return `${Math.floor(m / 1440)}d`;
@@ -55,18 +55,18 @@ function took(ms, now) {
 function presets(now) {
   const d = new Date(now);
   const at = (days, h) => { const x = new Date(now); x.setDate(x.getDate() + days); x.setHours(h, 0, 0, 0); return x.getTime(); };
-  return [["In 1 hour", now + 3600000], ["In 3 hours", now + 3 * 3600000],
-    ...(d.getHours() < 18 ? [["This evening", at(0, 18)]] : []),
-    ["Tomorrow", at(1, 9)], ["Next week", at((8 - d.getDay()) % 7 || 7, 9)]];
+  return [["1 小时后", now + 3600000], ["3 小时后", now + 3 * 3600000],
+    ...(d.getHours() < 18 ? [["今晚", at(0, 18)]] : []),
+    ["明天", at(1, 9)], ["下周", at((8 - d.getDay()) % 7 || 7, 9)]];
 }
 
-// A wake time as the shelf says it: 18:00, Tomorrow 9:00, Mon 9:00, and a week or more out, Nov 12 9:00.
-const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
-const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+// A wake time as the shelf says it: 18:00, 明天 9:00, 周一 9:00, 11月12日 9:00.
+const DAYS = ["周日", "周一", "周二", "周三", "周四", "周五", "周六"];
+const MONTHS = ["1月", "2月", "3月", "4月", "5月", "6月", "7月", "8月", "9月", "10月", "11月", "12月"];
 function wakes(ms, now) {
   const d = new Date(ms), time = `${d.getHours()}:${String(d.getMinutes()).padStart(2, "0")}`;
   const days = Math.round((new Date(ms).setHours(0, 0, 0, 0) - new Date(now).setHours(0, 0, 0, 0)) / 86400000);
-  return days <= 0 ? time : days === 1 ? `Tomorrow ${time}` : days < 7 ? `${DAYS[d.getDay()]} ${time}` : `${MONTHS[d.getMonth()]} ${d.getDate()} ${time}`;
+  return days <= 0 ? time : days === 1 ? `明天 ${time}` : days < 7 ? `${DAYS[d.getDay()]} ${time}` : `${MONTHS[d.getMonth()]}${d.getDate()}日 ${time}`;
 }
 
 // Typed days and months: any start of the name, three letters or more ("fri", "thurs", "november").
@@ -243,7 +243,7 @@ export default class Focus extends View {
     // The spaces shown, as T3 scopes threads to projects; none: all of them.
     this.scope = JSON.parse(localStorage.getItem("scope") ?? "[]");
     this.scopeOpen = false;
-    this.search = InputState.new({ placeholder: "Search spaces…" });
+    this.search = InputState.new({ placeholder: "搜索 Space…" });
     this.search.on("change", (_e, cx) => cx.notify());
     this.search.on("submit", (_e, cx) => this.pick(this.matches()[0], false, cx));
     // Takes the keyboard while a row is lifted, so Esc can put it back.
@@ -275,7 +275,7 @@ export default class Focus extends View {
 
   matches() {
     const q = this.search.value().toLowerCase();
-    return [{ id: null, name: "All spaces" }, ...spaces()].filter((s) => s.name.toLowerCase().includes(q));
+    return [{ id: null, name: "全部 Space" }, ...spaces()].filter((s) => s.name.toLowerCase().includes(q));
   }
 
   // A click shows that space alone; shift-click adds or removes it and keeps the menu open, as in T3.
@@ -908,7 +908,7 @@ export default class Focus extends View {
           .on_click((_e, cx) => cx.stop_propagation())
           .when(this.picking, (el) => el.child(picker(a)))
           .when(!this.picking, (el) => el
-            .child(div().px(8).py(4).text_size(12).font_medium().text_color(t.dim).child("Snooze until"))
+            .child(div().px(8).py(4).text_size(12).font_medium().text_color(t.dim).child("延后提醒至"))
             .children(presets(now).map(choice))
             .child(pickItem(`${id}-pick`))
             .child(h_flex().h(32).mt(4).px(8).gap(8).flex_none().items_center().border_t_1().border_color(t.border)
@@ -917,7 +917,7 @@ export default class Focus extends View {
     };
     // Opens the picker in place of the menu it's in.
     const pickItem = (id) => h_flex().id(id).h(30).px(8).gap(8).flex_none().items_center().rounded(6)
-      .hover((s) => s.bg(t.hover)).role("button").accessibility_label("Pick date and time")
+      .hover((s) => s.bg(t.hover)).role("button").accessibility_label("选择日期与时间")
       .on_click((_e, cx) => {
         cx.stop_propagation();
         this.picking = true;
@@ -925,7 +925,7 @@ export default class Focus extends View {
         this.wakeTime.set_value("9:00");
         cx.notify();
       })
-      .child(div().flex_1().text_color(t.foreground).child("Pick date & time…"));
+      .child(div().flex_1().text_color(t.foreground).child("选择日期与时间…"));
     // T3's custom snooze: a month (past days off, no going back past this one), a time on the picked day (9:00
     // unless typed), and Snooze, which stays off until the two make a time still ahead.
     const picker = (a) => {
@@ -959,17 +959,17 @@ export default class Focus extends View {
       };
       return v_flex().id(id).gap(2).opacity(this.step(`in-${id}`, cx) ? 1 : 0).transition("opacity", FADE)
         .child(h_flex().h(28).px(4).gap(4).flex_none().items_center()
-          .child(div().flex_1().px(4).text_size(12).font_medium().text_color(t.foreground).child(`${MONTHS[c.month() - 1]} ${c.year()}`))
-          .child(turn("prev", "chevron-left", "Previous month", first))
-          .child(turn("next", "chevron-right", "Next month", false)))
+          .child(div().flex_1().px(4).text_size(12).font_medium().text_color(t.foreground).child(`${c.year()}年 ${MONTHS[c.month() - 1]}`))
+          .child(turn("prev", "chevron-left", "上个月", first))
+          .child(turn("next", "chevron-right", "下个月", false)))
         .child(h_flex().px(2).justify_between().children((grid[0] ?? []).map((d) =>
-          div().w(28).flex_none().text_center().text_size(11).text_color(t.dim).child(DAYS[local(d).getDay()].slice(0, 2)))))
+          div().w(28).flex_none().text_center().text_size(11).text_color(t.dim).child(DAYS[local(d).getDay()].replace("周", "")))))
         .children(grid.map((week, i) => h_flex().id(`${id}-week-${i}`).px(2).justify_between().children(week.map(cell))))
         .child(h_flex().h(36).mt(4).px(4).gap(8).flex_none().items_center().border_t_1().border_color(t.border)
           .child(svg("mods/workspace-chrome/clock.svg").size(14).flex_none().text_color(t.dim))
           .child(Input.new(this.wakeTime).flex_1().h_full().text_size(13).text_color(t.foreground))
           .child(h_flex().id(`${id}-go`).h(26).px(10).flex_none().items_center().rounded(6).text_size(12).font_medium()
-            .bg(t.solid).text_color(t.solid_foreground).role("button").accessibility_label(ms ? `Snooze until ${wakes(ms, now)}` : "Snooze")
+            .bg(t.solid).text_color(t.solid_foreground).role("button").accessibility_label(ms ? `延后提醒至 ${wakes(ms, now)}` : "确定延后")
             .when(!ms, (el) => el.opacity(0.4))
             .when(Boolean(ms), (el) => el.on_click((_e, cx) => {
               cx.stop_propagation();
@@ -978,10 +978,10 @@ export default class Focus extends View {
               this.picking = false;
               cx.notify();
             }))
-            .child("Snooze")));
+            .child("确定延后")));
     };
 
-    // T3's right-click menu: Mark unread, and the row's own actions where they're one step.
+    // T3's right-click menu: 标为未读, 引用, 置顶, 收起, 延后提醒.
     const menuItem = (id, label, fn, extra) => h_flex().id(`menu-${id}`).h(30).px(8).gap(8).flex_none().items_center().rounded(6)
       .hover((s) => s.bg(t.hover)).role("button").accessibility_label(label)
       .on_click((_e, cx) => { cx.stop_propagation(); this.menu = null; this.hovered = null; fn(cx); this.unselect(true); cx.notify(); })
@@ -994,18 +994,18 @@ export default class Focus extends View {
       const fresh = xs.filter((x) => !busy(x)), settles = xs.filter(settleable), dozy = xs.filter(canSnooze);
       if (this.picking && dozy.length) return [picker(a)];
       return [
-        fresh.length > 0 && menuItem("unread", `Mark unread${n}`, (cx) => markUnread(fresh, cx)),
+        fresh.length > 0 && menuItem("unread", `标为未读${n}`, (cx) => markUnread(fresh, cx)),
         // The drag's reference without the drag: into the agent in view.
         xs.length === 1 && focused()?.terminal && focused().terminal !== a.address
-          && menuItem("reference", "Reference in focused agent", (cx) => this.insertRef(refText(a), focused(), cx)),
-        xs.every(has) ? menuItem("unpin", `Unpin${n}`, () => setShared("agents.pins", pins.filter((p) => !xs.some((x) => x.address === p))))
-          : menuItem("pin", `Pin${n}`, (cx) => {
+          && menuItem("reference", "引用到当前终端", (cx) => this.insertRef(refText(a), focused(), cx)),
+        xs.every(has) ? menuItem("unpin", `取消置顶${n}`, () => setShared("agents.pins", pins.filter((p) => !xs.some((x) => x.address === p))))
+          : menuItem("pin", `置顶${n}`, (cx) => {
             setShared("agents.pins", [...pins, ...xs.filter((x) => !has(x)).map((x) => x.address)]);
             for (const x of xs.filter(settledAt)) unsettle(x, cx);
           }),
-        settles.length > 0 ? menuItem("settle", `Settle${n}`, (cx) => settle(settles, cx))
-          : xs.every(settledAt) && menuItem("unsettle", `Un-settle${n}`, (cx) => { for (const x of xs) unsettle(x, cx); }),
-        ...(dozy.length ? [div().mt(4).px(8).py(4).border_t_1().border_color(t.border).text_size(12).font_medium().text_color(t.dim).child("Snooze until"),
+        settles.length > 0 ? menuItem("settle", `收起${n}`, (cx) => settle(settles, cx))
+          : xs.every(settledAt) && menuItem("unsettle", `取消收起${n}`, (cx) => { for (const x of xs) unsettle(x, cx); }),
+        ...(dozy.length ? [div().mt(4).px(8).py(4).border_t_1().border_color(t.border).text_size(12).font_medium().text_color(t.dim).child("延后提醒至"),
           ...presets(now).map(([label, ms]) => menuItem(`snooze-${label}`, label, (cx) => snoozeTo(a.address, ms, cx), wakes(ms, now))),
           pickItem("menu-pick")] : []),
       ].filter(Boolean);
@@ -1095,7 +1095,7 @@ export default class Focus extends View {
         : offer
         ? h_flex().id(id).h(20).px(6).gap(4).flex_none().items_center().rounded(6)
           .text_size(12).text_color(lit(id, t.muted)).on_hover(glow(id))
-          .role("button").accessibility_label("Settle")
+          .role("button").accessibility_label("收起")
           .on_mouse_down("left", sweepFrom("settle", a))
           .on_click((_e, cx) => {
             cx.stop_propagation();
@@ -1108,17 +1108,17 @@ export default class Focus extends View {
             cx.notify();
           })
           .child(svg("mods/workspace-chrome/check.svg").size(12).flex_none().text_color(lit(id, t.muted)))
-          .child("Settle")
+          .child("收起")
         : running(a)
           ? pill(t.working, svg("mods/workspace-chrome/spinner.svg").size(16).flex_none().text_color(t.working).spin(900),
-            "Working", started(a) > 0 && started(a) < Infinity ? took(started(a), now) : null)
+            "运行中", started(a) > 0 && started(a) < Infinity ? took(started(a), now) : null)
           : st === "blocked"
-            ? pill(t.blocked, div().size(14).flex_none().rounded(4).bg(t.blocked + "26").text_size(11).font_bold().flex().items_center().justify_center().child("!"), "Needs you")
+            ? pill(t.blocked, div().size(14).flex_none().rounded(4).bg(t.blocked + "26").text_size(11).font_bold().flex().items_center().justify_center().child("!"), "待确认")
             : this.woke[a.address]
               ? pill(t.accent, svg("mods/workspace-chrome/clock.svg").size(14).flex_none().text_color(t.accent)
-                .loop("opacity", { from: 0.45, to: 1, period: 1600 }), "Woke")
+                .loop("opacity", { from: 0.45, to: 1, period: 1600 }), "已唤醒")
             : st === "done" || unread(a)
-              ? pill(t.ansi2, svg("mods/workspace-chrome/circle-check.svg").size(16).flex_none().text_color(t.ansi2), "Done")
+              ? pill(t.ansi2, svg("mods/workspace-chrome/circle-check.svg").size(16).flex_none().text_color(t.ansi2), "已完成")
               : div().id(`state-${a.address}`).flex_none().child(since(a) > 0 ? ago(since(a), now) : "");
       const base = v_flex().id(`${ghost ? "ghost-" : ""}card-${a.address}`).px(10).py(8).gap(2).flex_none().rounded(10);
       return (ghost ? base : row(base, a).role("button").accessibility_label(title(a)).on_hover(hover(a))
@@ -1232,13 +1232,13 @@ export default class Focus extends View {
     // The first shelf takes the free space above it, so both sit at the bottom.
     const shelves = v_flex().id("shelves").pt(12).flex_none()
       .when(work.length > 0, (el) => el
-        .child(shelf("working-header", "Working", work.length, this.workOpen, () => {
+        .child(shelf("working-header", "运行中", work.length, this.workOpen, () => {
           this.workOpen = !this.workOpen;
           localStorage.setItem("working-open", String(this.workOpen));
         }).on_mouse_move((_e, cx) => aim(null, cx)))
         .child(v_flex().gap(2).children(busyRows.map((a) => card(a)))))
       .when(zrows.length > 0, (el) => el
-        .child(shelf("snoozed-header", "Snoozed", zz.length, this.dozeOpen, () => {
+        .child(shelf("snoozed-header", "已延后", zz.length, this.dozeOpen, () => {
           this.dozeOpen = !this.dozeOpen;
           localStorage.setItem("snoozed-open", String(this.dozeOpen));
         }).on_mouse_move((_e, cx) => aim(null, cx)))
@@ -1281,7 +1281,7 @@ export default class Focus extends View {
         if (this.clearing) unask(on ? 0 : 400, cx);
         glow("settled-clear")(on, cx);
       })
-      .role("button").accessibility_label(this.clearing ? `Close ${doomed.length} settled agents` : "Clear settled agents")
+      .role("button").accessibility_label(this.clearing ? `关闭 ${doomed.length} 个已收起会话` : "清理已收起会话")
       .on_click((e, cx) => {
         cx.stop_propagation();
         // A double-click only asks: the second click of it never answers.
@@ -1289,9 +1289,9 @@ export default class Focus extends View {
         clear(cx);
         cx.notify();
       })
-      .child(this.clearing ? `Clear ${doomed.length}?` : "Clear");
+      .child(this.clearing ? `确认清理 ${doomed.length} 个？` : "清理");
     const tail = v_flex().id("settled").flex_none()
-      .child(shelf("settled-header", "Settled", put.length, this.open, () => {
+      .child(shelf("settled-header", "已收起", put.length, this.open, () => {
         this.open = !this.open;
         this.limit = FIRST;
         localStorage.setItem("open", String(this.open));
@@ -1299,17 +1299,17 @@ export default class Focus extends View {
         // As T3's shelf header: brighter while anything is lifted, accent as the target.
         .when(dragging, (el) => el.text_color(hot("settled") ? t.accent : t.foreground)))
       .when(dragging && others(rows).length === 0 && !(rows.length > 0 && !plan), (el) => el
-        .child(plan?.gap === "head-settled" ? gap("head-settled") : placeholder("settled", "Settled")))
+        .child(plan?.gap === "head-settled" ? gap("head-settled") : placeholder("settled", "已收起")))
       .children(lane("settled", rows, (a) => slim(a), 0))
       .when(this.open && put.length > this.limit, (el) => el.child(h_flex().id("settled-more").h(30).px(10).gap(8).flex_none().items_center().rounded(8)
         .text_color(t.dim).hover((s) => s.bg(t.hover).text_color(t.foreground))
-        .role("button").accessibility_label("Show more settled agents")
+        .role("button").accessibility_label("展开更多已收起会话")
         .on_click((_e, cx) => {
           this.limit += MORE;
           cx.notify();
         })
         .child(svg("mods/workspace-chrome/chevron-down.svg").size(12).flex_none())
-        .child(`Show ${Math.min(MORE, put.length - this.limit)} more`)));
+        .child(`再显示 ${Math.min(MORE, put.length - this.limit)} 条`)));
 
     // T3's top row: search on the left, then the space filter, new space and new agent.
     const tool = (id, label, icon, fn) => div().id(id).size(26).flex_none().flex().items_center().justify_center().rounded(6)
@@ -1356,18 +1356,18 @@ export default class Focus extends View {
           .child(Input.new(this.search).flex_1().h_full().text_size(13).text_color(t.foreground)))
         .child(v_flex().id("focus-scope-list").min_h(0).pt(4).gap(2).overflow_y_scroll()
           .children(this.matches().map(choice))
-          .when(this.matches().length === 0, (el) => el.child(div().px(8).py(6).text_color(t.dim).child("No matching spaces.")))));
+          .when(this.matches().length === 0, (el) => el.child(div().px(8).py(6).text_color(t.dim).child("无匹配 Space")))));
     // Right edge as the brand bar's above (pr 10), so the two rows of icons line up.
     const top = h_flex().id("focus-top").h(32).pl(8).pr(10).gap(2).flex_none().items_center()
       .child(h_flex().id("focus-search").flex_1().h(26).px(10).gap(8).items_center().rounded(6)
         .text_color(lit("focus-search", t.dim)).hover((s) => s.bg(t.hover)).on_hover(glow("focus-search"))
-        .role("button").accessibility_label("Search").on_click(() => run("mod.open", { name: "picker" }))
+        .role("button").accessibility_label("搜索").on_click(() => run("mod.open", { name: "picker" }))
         .child(svg("mods/workspace-chrome/search.svg").size(14).flex_none().text_color(lit("focus-search", t.dim)))
-        .child(div().child("Search")))
+        .child(div().child("搜索")))
       .child(filter)
-      .child(tool("focus-new-space", "New space", "folder-plus", () => newSpace()))
+      .child(tool("focus-new-space", "新建 Space", "folder-plus", () => newSpace()))
       // The layout passes its own menu; docked alone, the shipped one.
-      .child(tool("focus-new-agent", "New agent", "square-pen", () => run("mod.open", { name: props()?.newMenu ?? "new-menu" })));
+      .child(tool("focus-new-agent", "新建会话", "square-pen", () => run("mod.open", { name: props()?.newMenu ?? "new-menu" })));
 
     const root = v_flex().id("t3-focus-root").relative().size_full().min_h(0).bg(t.chrome).border_t(1).border_color(t.border).text_size(13)
       .on_size_change((size) => { this.height = size.height; this.width = size.width; })
@@ -1411,15 +1411,15 @@ export default class Focus extends View {
       })
       .child(top)
       .child(v_flex().id("focus-list").flex_1().min_h(0).px(8).py(8).overflow_y_scroll()
-        .child(boundary("pinned", "Pinned", "pinned", pinTo(others(pinned)[0]?.address)))
+        .child(boundary("pinned", "已置顶", "pinned", pinTo(others(pinned)[0]?.address)))
         .child(gap("head-pinned"))
         .children(lane("pinned", pinned, (a) => card(a), 2))
-        .child(boundary("active", "Active", "active", { section: "active" }))
+        .child(boundary("active", "待处理", "active", { section: "active" }))
         .when(dragging && others(out).length === 0 && !(out.length > 0 && !plan), (el) => el
-          .child(plan?.gap === "head-active" ? gap("head-active") : placeholder("active", "Active")))
+          .child(plan?.gap === "head-active" ? gap("head-active") : placeholder("active", "待处理")))
         .children(lane("active", out, (a) => card(a), 2))
         .when(out.length === 0 && !dragging, (el) => el.child(div().px(10).py(8).text_size(12).text_color(t.dim)
-          .child(every.length ? "Nothing needs you." : "No agent status yet. Agents show up here when they report their status.")))
+          .child(every.length ? "暂无待处理会话" : "暂无会话状态，终端汇报状态后将自动显示")))
         // While dragging, Settled shows even empty: it's where a drop settles.
         // The free space above the shelves pushes them to the bottom; a drag over it lands in Active, as T3's
         // nearest-row drop does.

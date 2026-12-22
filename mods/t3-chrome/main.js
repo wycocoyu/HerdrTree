@@ -44,7 +44,7 @@ export default class WorkspaceChrome extends View {
           .child(svg(`mods/t3-chrome/${icon}.svg`).size(16)))
         .child(div().flex_1().min_w(0).truncate().child(label));
       return v_flex().size_full().bg(t.chrome).border_t(1).border_color(t.border).px(8).pt(4).pb(6).text_size(13)
-        .child(row("settings", "settings", "Settings", () => run("app.settings"))
+        .child(row("settings", "settings", "设置", () => run("app.settings"))
           .when(Boolean(updates().app.ready), el => el.child(div().size(6).rounded_full().bg(t.accent))));
     }
     // Room for the macOS window buttons (layout traffic_lights), a place to drag the window, and the

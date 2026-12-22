@@ -126,7 +126,7 @@ test("a quick continuation keeps its Working place, showing its real state meanw
   f.render(); assert.deepEqual(f.working(), ["B", "A"]);
   a.status = "done"; f.render(1100);
   assert.deepEqual(f.working(), ["B", "A"]);
-  assert.ok(texts(find(f.tree, "state-A")).includes("Done"));
+  assert.ok(texts(find(f.tree, "state-A")).includes("已完成"));
   a.status = "working"; f.render(1300);
   assert.deepEqual(f.working(), ["B", "A"]);
 });
@@ -218,7 +218,7 @@ test("times read as T3's", () => {
   f.render(); f.render(1000 + 3720000);
   assert.ok(texts(find(f.tree, "card-A")).includes("1h 2m"));
   b.status = "idle"; f.render(4000000); f.render(4002000);
-  assert.ok(texts(find(f.tree, "state-B")).includes("just now"));
+  assert.ok(texts(find(f.tree, "state-B")).includes("刚刚"));
   f.render(4002000 + 9 * 86400000); assert.ok(texts(find(f.tree, "state-B")).includes("9d"));
 });
 
@@ -286,7 +286,7 @@ test("Mark unread brings a settled agent back to Active as Done until it's next 
   f.event("slim-A", "on_mouse_down:right"); f.render(1100);
   f.event("menu-unread", "on_click"); f.render(1200);
   assert.equal(f.mod.menu, null); assert.deepEqual(f.active(), ["A", "B"]);
-  assert.ok(texts(find(f.tree, "state-A")).includes("Done"));
+  assert.ok(texts(find(f.tree, "state-A")).includes("已完成"));
   Object.assign(f.terms[0].labels, { settled: "", unread: f.mod.marking.A }); f.render(1300);
   assert.equal(f.mod.marking.A, undefined, "the core has it");
   a.focused = true; f.render(1400); assert.equal(f.mod.marking.A, "", "looked at, it's read");
@@ -310,7 +310,7 @@ test("cmd-click and shift-click select cards; Settle, Snooze and Esc act on the 
   assert.deepEqual(f.active(), ["A", "C", "E"]); assert.equal(f.mod.selected.size, 0);
   f.event("card-A", "on_click", { modifiers: { platform: true } }); f.event("card-E", "on_click", { modifiers: { platform: true } }); f.render(1400);
   f.event("card-A", "on_mouse_down:right"); f.render(1500);
-  assert.ok(texts(find(f.tree, "menu-unread")).includes("Mark unread (2)"));
+  assert.ok(texts(find(f.tree, "menu-unread")).includes("标为未读 (2)"));
   f.mod.menu = null; f.mod.snoozeTo("E", 9000, f.cx); f.render(1600);
   assert.deepEqual(Object.keys(f.mod.snoozing).sort(), ["A", "E"]); assert.equal(f.mod.selected.size, 0);
   f.event("card-C", "on_click", { modifiers: { platform: true } }); f.render(1700);
@@ -332,8 +332,8 @@ test("a custom snooze: typed days, weeks and dates, and a picked day and time st
   assert.equal(at("2026-11-12 9:00"), "Thu Nov 12 2026 09:00");
   for (const s of ["2026-11-01", "feb 30", "monkey", "nov 12 25", "0m"]) assert.equal(at(s), null, s);
   assert.equal(at("12/11 14:00"), f.env.DAY_FIRST === null ? null : f.env.DAY_FIRST ? "Thu Nov 12 2026 14:00" : "Fri Dec 11 2026 14:00");
-  assert.equal(f.env.wakes(new Date(2026, 10, 9, 9).getTime(), now), "Mon 9:00");
-  assert.equal(f.env.wakes(new Date(2026, 10, 10, 9).getTime(), now), "Nov 10 9:00");
+  assert.equal(f.env.wakes(new Date(2026, 10, 9, 9).getTime(), now), "周一 9:00");
+  assert.equal(f.env.wakes(new Date(2026, 10, 10, 9).getTime(), now), "11月10日 9:00");
   f.add("A", "done"); f.render(now); f.mod.snoozeFor = "A"; f.mod.picking = true; f.render(now + 10);
   assert.equal(find(f.tree, "pick-A-2026-11-02").handlers.on_click, undefined, "past days are off");
   assert.equal(find(f.tree, "pick-A-go").handlers.on_click, undefined, "no day yet");
