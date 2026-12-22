@@ -1,6 +1,7 @@
 {
   "repo": "wycocoyu/HerdrTree",
-  "source": "tools/render-assets.mjs + layouts/herdr-t3.json",
+  "source": "tools/render-assets.mjs",
+  "theme": "light",
   "data": "illustrative",
   "scale": 2,
   "files": [
