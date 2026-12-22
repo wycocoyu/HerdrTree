@@ -71,12 +71,16 @@
                   "id": "focus-spaces",
                   "type": "block",
                   "content": {
-                    "mod": "t3-spaces"
+                    "mod": "t3-spaces",
+                    "props": {
+                      "mode": "switcher",
+                      "node": "focus-spaces"
+                    }
                   },
                   "size": {
-                    "weight": 2
+                    "px": 144
                   },
-                  "min": 110
+                  "min": 76
                 },
                 {
                   "id": "focus-cards",
@@ -88,7 +92,7 @@
                     }
                   },
                   "size": {
-                    "weight": 3
+                    "weight": 1
                   },
                   "min": 180
                 }
@@ -112,12 +116,12 @@
         }
       ],
       "size": {
-        "px": 256
+        "px": 288
       },
-      "min": 208,
+      "min": 240,
       "max": 480,
       "background": "chrome",
-      "resizable": false
+      "resizable": true
     },
     {
       "id": "work",

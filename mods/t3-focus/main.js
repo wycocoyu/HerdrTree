@@ -241,7 +241,9 @@ export default class Focus extends View {
     this.prRuns = 0;
     this.hovered = null;
     // The spaces shown, as T3 scopes threads to projects; none: all of them.
-    this.scope = JSON.parse(localStorage.getItem("scope") ?? "[]");
+    const sharedScope = shared("t3.scope");
+    this.scope = Array.isArray(sharedScope) ? sharedScope : JSON.parse(localStorage.getItem("scope") ?? "[]");
+    if (!Array.isArray(sharedScope)) setShared("t3.scope", this.scope);
     this.scopeOpen = false;
     this.search = InputState.new({ placeholder: "搜索 Space…" });
     this.search.on("change", (_e, cx) => cx.notify());
@@ -283,6 +285,7 @@ export default class Focus extends View {
     if (!s) return;
     this.scope = !s.id ? [] : !shift ? [s.id] : this.scope.includes(s.id) ? this.scope.filter((id) => id !== s.id) : [...this.scope, s.id];
     localStorage.setItem("scope", JSON.stringify(this.scope));
+    setShared("t3.scope", this.scope);
     // A new scope starts the settled tail over, as T3's does.
     this.limit = FIRST;
     if (!shift) this.scopeOpen = false;
@@ -477,6 +480,11 @@ export default class Focus extends View {
     const term = new Map(all.map((k) => [k.address, k]));
     const every = allSessions(agents(), all, ps, sp);
     // A space that's gone reads as all; its id stays stored, so the scope returns with it.
+    const sharedScope = shared("t3.scope");
+    if (Array.isArray(sharedScope) && JSON.stringify(sharedScope) !== JSON.stringify(this.scope)) {
+      this.scope = sharedScope;
+      this.limit = FIRST;
+    }
     const scope = this.scope.filter((id) => sp.some((s) => s.id === id));
     const scopedRaw = scope.length ? every.filter((a) => scope.includes(a.space)) : every;
     const byScopedAddr = new Map(scopedRaw.map((a) => [a.address, a]));

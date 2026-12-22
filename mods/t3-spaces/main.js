@@ -5,7 +5,7 @@
 
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
-import { spaces, agents, machines, panes, layout, run, openOverlay, exec, hc, theme, shared, setShared, watchFolder, window, readTextFile, pickFolder } from "herdr";
+import { spaces, agents, machines, panes, layout, run, openOverlay, exec, hc, theme, shared, setShared, watchFolder, window, readTextFile, pickFolder, props } from "herdr";
 import * as fs from "fs/promises";
 import { avatar, findFavicon, cacheImage } from "./space-icon.js";
 
@@ -65,6 +65,9 @@ export default class Spaces extends View {
     this.machines = [];
     this.folded = new Set(JSON.parse(localStorage.getItem("machines.folded") ?? "[]"));
     this.foldedRepos = new Set(JSON.parse(localStorage.getItem("repos.folded") ?? "[]"));
+    this.switcherOpen = localStorage.getItem("spaces.switcherOpen") === "true";
+    this.chipsHeight = 0;
+    this.lastFit = 0;
     this.refreshMachines(cx);
     cx.timer.every(15000, cx => this.refreshMachines(cx));
     // `git status` walks the whole tree, on another machine a process there:
@@ -396,7 +399,149 @@ export default class Spaces extends View {
       );
   }
 
-  render() {
+  fitSwitcher(spCount) {
+    const node = (typeof props === "function" ? props() : null)?.node;
+    if (!node) return;
+    let target;
+    if (this.switcherOpen) {
+      const rows = Math.max(1, Math.ceil((spCount + 1) / 2));
+      target = Math.min(390, 34 + rows * 50 + 8);
+    } else {
+      target = this.chipsHeight > 0 ? Math.min(184, Math.max(76, Math.ceil(this.chipsHeight) + 34)) : 144;
+    }
+    if (this.lastFit !== target) {
+      this.lastFit = target;
+      run("layout.resize", { id: node, px: target });
+    }
+  }
+
+  pickScope(space, shift, cx) {
+    const cur = Array.isArray(shared("t3.scope")) ? shared("t3.scope") : [];
+    let next;
+    if (!space) {
+      next = [];
+    } else if (shift) {
+      next = cur.includes(space.id) ? cur.filter((id) => id !== space.id) : [...cur, space.id];
+    } else {
+      next = [space.id];
+      select(space);
+    }
+    localStorage.setItem("scope", JSON.stringify(next));
+    setShared("t3.scope", next);
+    cx.notify();
+  }
+
+  switcherView(sp, t, cx) {
+    const scope = Array.isArray(shared("t3.scope")) ? shared("t3.scope") : [];
+    const ag = agents();
+    const allTabs = sp.reduce((n, s) => n + (s.tabs?.length ?? 0), 0);
+    const busyCount = (sid) => ag.filter((a) => (sid == null || a.space === sid) && (a.status === "working" || a.status === "blocked")).length;
+    const totalBusy = busyCount(null);
+    const isAll = scope.length === 0;
+
+    this.fitSwitcher(sp.length);
+
+    const header = h_flex().id("spaces-heading").h(28).flex_none().pl(12).pr(8).items_center().justify_between()
+      .text_size(11.5).font_medium().text_color(t.dim)
+      .child(div().text_color(t.dim).child("工作区"))
+      .child(h_flex().gap(4).items_center()
+        .when(this.switcherOpen, (el) => el.child(h_flex().id("spaces-collapse").h(22).px(6).gap(3).items_center().rounded(6)
+          .text_size(11).text_color(t.dim).hover((s) => s.bg(t.hover).text_color(t.foreground))
+          .role("button").accessibility_label("收起工作区")
+          .on_click((_e, cx) => {
+            this.switcherOpen = false;
+            localStorage.setItem("spaces.switcherOpen", "false");
+            this.fitSwitcher(sp.length);
+            cx.notify();
+          })
+          .child("收起")
+          .child(svg("mods/workspace-chrome/chevron-down.svg").size(11))))
+        .child(div().id("space-new").size(22).flex_none().flex().items_center().justify_center().rounded(6)
+          .role("button").accessibility_label("新建 Space").hover((s) => s.bg(t.hover).text_color(t.foreground))
+          .on_click(() => newSpace()).child(svg("mods/workspace-chrome/plus.svg").size(13))));
+
+    if (!this.switcherOpen) {
+      // Keep top ~8 workspaces visible as compact chips, ensuring any active/scoped space outside top 8 stays visible.
+      const limit = 8;
+      const head = sp.slice(0, limit);
+      const extraSelected = sp.slice(limit).filter((s) => scope.includes(s.id));
+      const shown = [...head, ...extraSelected.filter((s) => !head.some((h) => h.id === s.id))];
+      const hiddenCount = Math.max(0, sp.length - shown.length);
+
+      const chip = (id, label, selected, onClick, onRightClick) => h_flex().id(id).h(25).px(8).flex_none().items_center().rounded(7)
+        .text_size(12)
+        .when(selected, (el) => el.bg(t.selected).border_1().border_color(t.input).font_medium().text_color(t.foreground))
+        .when(!selected, (el) => el.border_1().border_color("transparent").text_color(t.muted).hover((s) => s.bg(t.hover).text_color(t.foreground)))
+        .role("button").accessibility_label(label)
+        .on_click(onClick)
+        .when(Boolean(onRightClick), (el) => el.on_mouse_down("right", onRightClick))
+        .child(div().max_w(136).truncate().child(label));
+
+      return v_flex().id("t3-spaces-switcher").size_full().min_h(0).bg(t.chrome).text_size(13)
+        .child(header)
+        .child(h_flex().id("workspace-chips-wrap").flex_wrap().w_full().px(8).pb(6).gap(4).items_center()
+          .on_size_change((size, cx) => {
+            if (Math.abs((size.height ?? 0) - this.chipsHeight) >= 2) {
+              this.chipsHeight = size.height ?? 0;
+              this.fitSwitcher(sp.length);
+              cx?.notify?.();
+            }
+          })
+          .child(chip("space-chip-all", "全部", isAll, (e, cx) => this.pickScope(null, e.modifiers?.shift, cx)))
+          .children(shown.map((w) => chip(`space-chip-${w.id}`, w.name, scope.includes(w.id), (e, cx) => this.pickScope(w, e.modifiers?.shift, cx), () => this.menu(w))))
+          .when(hiddenCount > 0, (el) => el.child(h_flex().id("spaces-more").h(25).px(7).gap(3).flex_none().items_center().rounded(7)
+            .text_size(12).text_color(t.dim).hover((s) => s.bg(t.hover).text_color(t.foreground))
+            .role("button").accessibility_label(`展开其余 ${hiddenCount} 个工作区`)
+            .on_click((_e, cx) => {
+              this.switcherOpen = true;
+              localStorage.setItem("spaces.switcherOpen", "true");
+              this.fitSwitcher(sp.length);
+              cx.notify();
+            })
+            .child(`+${hiddenCount}`)
+            .child(svg("mods/workspace-chrome/chevron-down.svg").size(11)))));
+    }
+
+    const items = [{ all: true, id: "__all__", name: "全部", tabCount: allTabs, busy: totalBusy }, ...sp.map((w) => ({
+      all: false,
+      w,
+      id: w.id,
+      name: w.name,
+      tabCount: w.tabs?.length ?? 0,
+      busy: busyCount(w.id),
+    }))];
+    const rows = [];
+    for (let i = 0; i < items.length; i += 2) rows.push(items.slice(i, i + 2));
+
+    const card = (it) => {
+      const selected = it.all ? isAll : scope.includes(it.id);
+      const sub = it.busy > 0 ? `${it.tabCount} 个标签页 · ${it.busy}` : `${it.tabCount} 个标签页`;
+      const iconNode = it.all
+        ? h_flex().size(22).flex_none().items_center().justify_center().rounded(5).bg(t.hover)
+          .child(svg("mods/workspace-chrome/layers.svg").size(13).text_color(selected ? t.foreground : t.muted))
+        : avatar(it.id, it.name, 22, 5);
+      return h_flex().id(it.all ? "space-card-all" : `space-card-${it.id}`).flex_1().min_w(0).h(44).px(8).gap(8).items_center().rounded(9)
+        .border_1()
+        .when(selected, (el) => el.bg(t.selected).border_color(t.input))
+        .when(!selected, (el) => el.bg(t.surface + "55").border_color(t.border + "44").hover((s) => s.bg(t.hover)))
+        .role("button").accessibility_label(it.name)
+        .on_click((e, cx) => this.pickScope(it.all ? null : it.w, e.modifiers?.shift, cx))
+        .when(!it.all, (el) => el.on_mouse_down("right", () => this.menu(it.w)))
+        .child(iconNode)
+        .child(v_flex().flex_1().min_w(0).gap(1)
+          .child(div().min_w(0).truncate().text_size(12).font_medium().text_color(selected ? t.foreground : t.muted).child(it.name))
+          .child(div().min_w(0).truncate().text_size(10.5).text_color(it.busy > 0 ? t.muted : t.dim).child(sub)));
+    };
+
+    return v_flex().id("t3-spaces-switcher").size_full().min_h(0).bg(t.chrome).text_size(13)
+      .child(header)
+      .child(v_flex().id("workspace-grid").flex_1().min_h(0).overflow_y_scroll().px(8).pb(8).gap(6)
+        .children(rows.map((pair, idx) => h_flex().id(`workspace-row-${idx}`).w_full().gap(6)
+          .child(card(pair[0]))
+          .child(pair[1] ? card(pair[1]) : div().flex_1().min_w(0)))));
+  }
+
+  render(cx) {
     const t = theme();
     const palette = ["ansi6", "ansi3", "ansi4", "ansi5", "ansi2", "ansi1"];
     const sp = spaces();
@@ -413,6 +558,7 @@ export default class Spaces extends View {
     // Icons picked for spaces that are gone go with them, as their colors do.
     const icons = shared("space.icons") ?? {};
     if (Object.keys(icons).some((id) => !ids.has(id))) setShared("space.icons", Object.fromEntries(Object.entries(icons).filter(([id]) => ids.has(id))));
+    if ((typeof props === "function" ? props() : null)?.mode === "switcher") return this.switcherView(sp, t, cx);
     return v_flex().size_full().min_h(0).bg(t.chrome).text_size(13)
       .child(h_flex().id("spaces-heading").h(32).flex_none().pl(16).pr(10).items_center().justify_between().text_size(12).font_medium().text_color(t.dim)
         .child(div().text_color(t.muted).child("Spaces"))
