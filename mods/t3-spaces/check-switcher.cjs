@@ -37,6 +37,7 @@ function texts(node) {
 }
 
 function createFixture(spaceCount = 10) {
+  const ps = [];
   const sp = Array.from({ length: spaceCount }, (_, i) => ({
     id: `s${i}`,
     name: `repo-${i}`,
@@ -52,7 +53,7 @@ function createFixture(spaceCount = 10) {
   const env = {
     View: class {}, div: () => element("div"), h_flex: () => element("h"), v_flex: () => element("v"),
     svg: () => element("svg"), image: () => element("image"),
-    spaces: () => sp, agents: () => ag, machines: () => [], panes: () => [], layout: () => ({ id: "root", children: [] }),
+    spaces: () => sp, agents: () => ag, machines: () => [], panes: () => ps, layout: () => ({ id: "root", children: [] }),
     theme: () => new Proxy({}, { get: () => "#444" }),
     props: () => ({ mode: "switcher", node: "focus-spaces" }),
     shared: (k) => store[k] ?? null,
@@ -61,6 +62,7 @@ function createFixture(spaceCount = 10) {
     openOverlay() {}, exec: async () => ({ code: 0 }), hc: async () => ({ code: 0 }),
     watchFolder: async () => {}, window: () => ({}), readTextFile: async () => "", pickFolder: async () => null,
     localStorage: { getItem: (k) => storage.get(k) ?? null, setItem: (k, v) => storage.set(k, v) },
+    home: () => "/Users/me",
     appHome: () => "/tmp",
   };
   const src = ["space-icon.js", "main.js"].map((f) => fs.readFileSync(path.join(__dirname, f), "utf8")).join("\n")
@@ -70,7 +72,7 @@ function createFixture(spaceCount = 10) {
   vm.runInContext(src, ctx, { filename: "t3-spaces/main.js" });
   const mod = new ctx.Mod();
   mod.init({}, cx);
-  return { mod, cx, store, calls, render: () => mod.render(cx) };
+  return { mod, cx, store, calls, ps, sp, render: () => mod.render(cx) };
 }
 
 test("grid renders by default with layer toggle row, no chip bar anywhere", () => {
@@ -135,4 +137,15 @@ test("hidden layer with an active scope offers and clears the filter chip", () =
   assert.equal(JSON.stringify(f.store["t3.scope"]), JSON.stringify([]));
   tree = f.render();
   assert.equal(find(tree, "spaces-clear-scope"), null);
+});
+
+test("a \"~\" space renders as its terminal's live cwd basename", () => {
+  const f = createFixture(2);
+  f.sp.push({ id: "shome", name: "~", active: false, folder: "/Users/me", tabs: [{ id: "tb-home", name: "t0", active: true }] });
+  f.ps.push({ pane: "pn-home", tab: "tb-home", terminal: "t139", cwd: "/Users/me/workspaces/ht", program: { shell: true } });
+  const tree = f.render();
+  const card = find(tree, "space-card-shome");
+  assert.ok(card, "home space card exists");
+  assert.ok(texts(card).includes("ht"), "grid shows the live cwd basename, not ~");
+  assert.ok(!texts(card).includes("~"), "no bare tilde label");
 });

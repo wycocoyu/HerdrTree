@@ -12,7 +12,7 @@ import { v_flex, h_flex, Popover, Popup, InputState, Input, CalendarState } from
 import { agents, terminals, panes, spaces, focused, run, hc, notify, theme, shared, setShared, setAgentOrder, props, nextCommand, settings, layout, exec, home, pickFolder } from "herdr";
 import { namer } from "./name.js";
 // Space avatars (icon, favicon or letter), t3-spaces' rule: drawn here with 4px corners.
-import { avatar } from "./space-icon.js";
+import { avatar, spaceLabel } from "./space-icon.js";
 
 // space.new without a folder starts where the focused terminal is; a new space here starts where the person picks.
 // Cancelling the picker makes nothing.
@@ -480,6 +480,10 @@ export default class Focus extends View {
   render(cx) {
     const t = theme(), now = Date.now();
     const all = terminals(), ps = panes(), sp = spaces();
+    // A "~" space keeps the name home gave it at birth; its agents moved on, so the card
+    // header follows each terminal's own cwd instead of the stale space name.
+    const homeDir = home();
+    const spc = (a) => spaceLabel(a.space_name, ps.find((p) => p.pane === a.pane)?.cwd, homeDir);
     const term = new Map(all.map((k) => [k.address, k]));
     const every = allSessions(agents(), all, ps, sp);
     // A space that's gone reads as all; its id stays stored, so the scope returns with it.
@@ -1167,10 +1171,10 @@ export default class Focus extends View {
         .when(!on && !ghost && !dragging && !this.sweep?.moved, (el) => el.hover((s) => s.bg(t.hover)))
         .when(!ghost && this.selected.has(a.address), (el) => el.bg(t.accent + "26"))
         .child(h_flex().h(20).gap(6).items_center().text_size(12).text_color(t.dim)
-          .child(avatar(a.space, a.space_name, 14, 4))
+          .child(avatar(a.space, spc(a), 14, 4))
           // Lifted, a pin keeps its glyph only while it stays among the pins.
           .when(pins.includes(a.address) && (!ghost || plan?.section === "pinned" || !plan), (el) => el.child(svg("mods/workspace-chrome/pin.svg").size(12).flex_none().text_color(t.dim)))
-          .child(div().flex_1().min_w(0).truncate().child(machine ? `${a.space_name} · ${machine}` : a.space_name ?? ""))
+          .child(div().flex_1().min_w(0).truncate().child(machine ? `${spc(a)} · ${machine}` : spc(a)))
           .when(snoozable, (el) => el.child(snoozeMenu(a)))
           .child(corner))
         .child(h_flex().gap(8).items_center()

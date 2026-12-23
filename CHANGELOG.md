@@ -60,6 +60,12 @@
 - **新增「工作区层」设计开关**：面板底部一行持久化开关（`localStorage` `spaces.layerOn`），关闭后整层收起为 30px 开关条；关闭期间若筛选仍生效，出现「筛选中 · 清除」一键复位
 - **布局配套**：`layouts/herdr-t3.json` 的 `focus-spaces` 最小高度由 `76` 降至 `30`，允许隐藏态真正收起
 
+### 7. `~` 空间名实时修正（`space-icon.js` `spaceLabel`）
+
+- **问题**：Herdr 核心空间名是创建时的静态快照——终端后来 cd 进项目目录，空间名仍停在 `~`，Focus 卡头部 `~` 与 meta 行真实 `~/workspaces/ht` 自相矛盾
+- **修法**：展示层统一走 `spaceLabel(name, cwd, homeDir)`——空间名为 `~` 且该终端 cwd 在家目录之下时，Focus 卡头、t3-agents 行与工作区卡片一律改显 cwd 末段（如 `ht`），纯展示修正不动核心命名
+- **同步**：`space-icon.js` 新增第 4 份拷贝进 `t3-agents`，`check-icons.cjs` 断言副本数升为 4 并补 6 条 `spaceLabel` 单测
+
 ---
 
 ## 三、关键提交与 PR 索引

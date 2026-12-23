@@ -35,19 +35,20 @@ function load(files, extra = {}) {
     theme: () => new Proxy({}, { get: () => "#777777" }), spaces: () => spaces, panes: () => ps,
     agents: () => [], machines: () => [], window: () => ({ active: false }), layout: () => ({}),
     localStorage: { getItem: () => null, setItem() {} }, appHome: () => "/app", exec: async () => ({ code: 1 }),
+    home: () => "/home",
     ...extra,
   };
   const source = files.map(([mod, file]) => read(mod, file)).join("\n")
     .replace(/^import .*;\r?\n/gm, "").replace(/^export (const|function|async function) /gm, "$1 ")
     .replace("export default class", "globalThis.Mod = class")
-    + "\nglobalThis.api = { findFavicon, iconHref, spaceIcon, avatar };";
+    + "\nglobalThis.api = { findFavicon, iconHref, spaceIcon, avatar, spaceLabel };";
   const context = vm.createContext(env);
   vm.runInContext(source, context);
   return { ...context.api, Mod: context.Mod, state, spaces, ps };
 }
 
 // One file in every mod that draws avatars (t3-focus too, once it takes it).
-const copies = ["t3-new-menu", "t3-menu", "t3-focus"].filter((m) => fs.existsSync(path.join(mods, m, "space-icon.js")));
+const copies = ["t3-new-menu", "t3-menu", "t3-focus", "t3-agents"].filter((m) => fs.existsSync(path.join(mods, m, "space-icon.js")));
 for (const m of copies) assert.equal(read(m, "space-icon.js"), read("t3-spaces", "space-icon.js"), `${m}/space-icon.js is t3-spaces' copy`);
 
 (async () => {
@@ -126,6 +127,16 @@ for (const m of copies) assert.equal(read(m, "space-icon.js"), read("t3-spaces",
     d.find((n) => n.key === key).style.on_click();
     assert.deepEqual(JSON.parse(JSON.stringify(mm.state["space.icons"].s1)), value, key);
   }
+
+  // spaceLabel: a "~" space follows its terminal's cwd basename; home itself, missing cwd
+  // and real names stay as they were.
+  const { spaceLabel } = load([["t3-spaces", "space-icon.js"]]);
+  assert.equal(spaceLabel("~", "/Users/me/workspaces/ht", "/Users/me"), "ht");
+  assert.equal(spaceLabel("~", "/Users/me/workspaces/", "/Users/me"), "workspaces");
+  assert.equal(spaceLabel("~", "/Users/me", "/Users/me"), "~");
+  assert.equal(spaceLabel("~", null, "/Users/me"), "~");
+  assert.equal(spaceLabel("~", "/opt/other", "/Users/me"), "~");
+  assert.equal(spaceLabel("myrepo", "/Users/me/x", "/Users/me"), "myrepo");
 
   console.log(`ok: favicon order and links, picks over favicons, avatar kinds, pruning, ${copies.length} identical copies`);
 })().catch((e) => { console.error(e); process.exit(1); });

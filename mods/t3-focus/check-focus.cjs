@@ -88,8 +88,8 @@ function fixture() {
   vm.runInContext(src, context, { filename: "t3-focus/main.js" });
   f.mod = new context.Mod(); f.mod.init({}, cx);
   f.loadAgents = () => {
-    const src = fs.readFileSync(path.join(__dirname, "../t3-agents/main.js"), "utf8")
-      .replace(/^import .*;\r?\n/gm, "").replace("export default class", "globalThis.Mod = class");
+    const src = ["../t3-agents/space-icon.js", "../t3-agents/main.js"].map((g) => fs.readFileSync(path.join(__dirname, g), "utf8")).join("\n")
+      .replace(/^import .*;\r?\n/gm, "").replace(/^export (const|function|async function) /gm, "$1 ").replace("export default class", "globalThis.Mod = class");
     const context = vm.createContext({ ...env });
     vm.runInContext(src, context);
     const mod = new context.Mod(); mod.init({});
@@ -496,4 +496,17 @@ test("sessionSearch filters cards by title, member [tN] address, and settled sta
   f.calls.length = 0;
   f.mod.pickSession(f.cx);
   assert.equal(JSON.stringify(f.calls.pop()), JSON.stringify(["agent.focus", { terminal: "t31" }]));
+});
+
+test("a home space card header follows the pane cwd, not the stale \"~\" space name", () => {
+  const f = fixture();
+  const a = f.add("H1", "working", 100);
+  a.space_name = "~";
+  f.panes.push({ pane: "H1", tab: "tb1", terminal: "H1", cwd: "/Users/me/workspaces/ht", program: { agent: true } });
+  f.render();
+  const card = find(f.tree, "card-H1");
+  assert.ok(card, "card exists");
+  const all = texts(card);
+  assert.ok(all.includes("ht"), "header shows ht: " + JSON.stringify(all.slice(0, 8)));
+  assert.ok(!all.includes("~"), "no bare tilde in the header");
 });

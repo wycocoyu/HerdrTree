@@ -69,6 +69,14 @@ export function spaceIcon(id) {
   return (shared("space.favicons") ?? {})[id] ?? null;
 }
 
+// A space named "~" was auto-labeled when its terminals sat in home; names never follow
+// a cd. The truthful label is where its terminal is now: the cwd's basename when it is
+// somewhere deeper, the plain name when it is still home or already says something else.
+export function spaceLabel(name, cwd, homeDir) {
+  if (name !== "~" || !cwd || !homeDir || !cwd.startsWith(homeDir + "/")) return name ?? "";
+  return cwd.replace(/\/+$/, "").split("/").pop() || name;
+}
+
 // A space's avatar, `size` px square with `radius` corners.
 export function avatar(id, name, size, radius = 5) {
   const icon = spaceIcon(id);

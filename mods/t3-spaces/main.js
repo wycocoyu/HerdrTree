@@ -5,9 +5,9 @@
 
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
-import { spaces, agents, machines, panes, layout, run, openOverlay, exec, hc, theme, shared, setShared, watchFolder, window, readTextFile, pickFolder, props } from "herdr";
+import { spaces, agents, machines, panes, layout, run, openOverlay, exec, hc, theme, shared, setShared, watchFolder, window, readTextFile, pickFolder, props, home } from "herdr";
 import * as fs from "fs/promises";
-import { avatar, findFavicon, cacheImage } from "./space-icon.js";
+import { avatar, findFavicon, cacheImage, spaceLabel } from "./space-icon.js";
 
 // space.new without a folder starts where the focused terminal is; a new space here starts where the person picks.
 // Cancelling the picker makes nothing.
@@ -390,7 +390,7 @@ export default class Spaces extends View {
             .on_mouse_down("left", stop).on_click(toggle)
             .child(svg(`mods/workspace-chrome/chevron-${folded ? "right" : "down"}.svg`).size(12).text_color(t.foreground))))
           .when(!tree && !(kids > 0 && this.hovered === w.id), el => el.child(avatar(w.id, w.name, 18)))
-          .child(div().min_w(0).max_w(150).truncate().text_color(t.foreground).child(w.name))
+          .child(div().min_w(0).max_w(150).truncate().text_color(t.foreground).child(spaceLabel(w.name, place(w, panes()), home())))
           .child(g ? this.gitTail(g, tree, w.name, t) : div().flex_1())
           .when(folded, el => el.child(div().id(`space-count-${w.id}`).h(20).min_w(20).px(4).flex_none().flex().items_center().justify_center().rounded(4)
             .text_size(11).text_color(t.dim).hover(s => s.bg(t.hover).text_color(t.foreground))
@@ -449,7 +449,7 @@ export default class Spaces extends View {
       all: false,
       w,
       id: w.id,
-      name: w.name,
+      name: spaceLabel(w.name, place(w, panes()), home()),
       tabCount: w.tabs?.length ?? 0,
       busy: busyCount(w.id),
     }))];
