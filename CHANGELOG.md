@@ -66,6 +66,12 @@
 - **修法**：展示层统一走 `spaceLabel(name, cwd, homeDir)`——空间名为 `~` 且该终端 cwd 在家目录之下时，Focus 卡头、t3-agents 行与工作区卡片一律改显 cwd 末段（如 `ht`），纯展示修正不动核心命名
 - **同步**：`space-icon.js` 新增第 4 份拷贝进 `t3-agents`，`check-icons.cjs` 断言副本数升为 4 并补 6 条 `spaceLabel` 单测
 
+### 8. Focus 右键重命名与删除会话（`mods/t3-focus/main.js`）
+
+- **重命名**：右键菜单新增「重命名」，菜单原位换成预填当前标题的输入框，提交写入终端 `herdr.alias` 标签——该标签在四端共用 `name.js` 中优先于 `pi.session`、手动 Tab 命名与终端标题，清空则交还自动命名
+- **删除会话**：右键菜单新增「删除会话」，两段确认（首次点击武装为「确认删除会话？」，3 秒未确认自动解除）；执行 `hc kill` 杀程序 + `hc rm` 移除终端记录 + `pane.close` 关窗格，空间被掏空时复用清理逻辑补一个全新 shell 并保持当前视图
+- **测试修缮**：`check-focus.cjs` 弃用恒返回 address 的 namer mock，改为内联真实 `name.js`；`check-sidebar.cjs` 基线红修复（中文文案断言对齐 + 退役横向 Tab 条与拖拽编排两段上游过期块 + 图标存在性改核 Herdr 安装目录）
+
 ---
 
 ## 三、关键提交与 PR 索引

@@ -29,7 +29,9 @@ export function namer() {
     const live = clean(x.title);
     const telling = live && live !== x.program?.name && live.toLowerCase() !== x.program?.key
       && !/^[~/]|^[A-Za-z]:\\/.test(live) && !live.includes("@");
-    const explicit = term.get(address)?.labels?.["pi.session"]
+    const labels = term.get(address)?.labels;
+    const explicit = labels?.["herdr.alias"]
+      || labels?.["pi.session"]
       || (x.status != null && tab?.named && tab.name)
       || (telling && live);
     if (explicit) return explicit;

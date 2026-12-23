@@ -225,10 +225,20 @@ export default class Focus extends View {
     this.heights = {};
     this.leaving = {};
     this.gone = {};
+    this.renameInput = InputState.new({ placeholder: "会话名称" });
+    this.renaming = null; // address being renamed inside the context menu
+    this.killing = null;  // address whose delete is armed (second click executes)
     this.snoozeInput = InputState.new({ placeholder: "30m, 14:30, fri 10:00, nov 12" });
     this.snoozeInput.on("submit", (_e, cx) => {
       const ms = parseWake(this.snoozeInput.value(), Date.now());
       if (ms) this.snoozeTo?.(this.snoozeFor, ms, cx);
+      cx.notify();
+    });
+    this.renameInput.on("submit", (_e, cx) => {
+      const value = this.renameInput.value().trim(), addr = this.renaming;
+      this.renaming = null;
+      this.menu = null;
+      if (addr) this.setAlias(addr, value, cx);
       cx.notify();
     });
     // The menu's "Pick date & time…": a month to pick a day in and a time on it (see picker in render).
@@ -443,6 +453,8 @@ export default class Focus extends View {
   setSettled(addr, value, cx) { this.label(this.pending, "settled", addr, value, cx); }
   setSnoozed(addr, value, cx) { this.label(this.snoozing, "snoozed", addr, value, cx); }
   setUnread(addr, value, cx) { this.label(this.marking, "unread", addr, value, cx); }
+  // A hand-given name outranks pi.session and everything automatic; "" hands naming back.
+  setAlias(addr, value, cx) { this.label(this.aliasing ??= {}, "herdr.alias", addr, value, cx); }
   label(pending, key, addr, value, cx) {
     pending[addr] = value;
     cx.spawn(async (cx) => {
@@ -450,6 +462,25 @@ export default class Focus extends View {
       if (r.code === 0) return;
       delete pending[addr];
       notify({ title: "Couldn't update the agent", body: r.stderr.trim(), level: "error" });
+      cx.notify();
+    });
+  }
+
+  // Delete a session for good: its program dies, the terminal record goes, and the pane closes.
+  // As clearing settled rows: a space left empty first gets a fresh shell where its terminal was,
+  // and whatever was in view stays there.
+  killSession(a, cx) {
+    cx.spawn(async (cx) => {
+      await hc(["kill", a.address]).catch(() => null);
+      await hc(["rm", a.address]).catch(() => null);
+      const sp = spaces(), ps = panes();
+      const s = sp.find((s) => s.id === a.space), tabs = s?.tabs.map((c) => c.id) ?? [];
+      const mine = ps.filter((p) => tabs.includes(p.tab));
+      const now = ps.find((p) => p.pane === a.pane);
+      if (mine.every((p) => p.pane === a.pane)) run("tab.new", { space: a.space, folder: now?.cwd || s?.folder });
+      const spaceNow = sp.find((s) => s.active), tabNow = spaceNow?.tabs.find((c) => c.active);
+      run("pane.close", { pane: a.pane });
+      if (tabNow) { run("space.select", { id: spaceNow.id }); run("tab.select", { id: tabNow }); }
       cx.notify();
     });
   }
@@ -854,7 +885,7 @@ export default class Focus extends View {
     // Picked up anywhere on a row that can move (not Working, not one whose Settle is still on its way).
     // Right-clicked, it opens the menu where the pointer is.
     const row = (el, a) => el
-      .on_mouse_down("right", (_e, cx) => { this.menu = { for: a.address, at: this.pointer }; this.picking = false; cx.notify(); })
+      .on_mouse_down("right", (_e, cx) => { this.menu = { for: a.address, at: this.pointer }; this.picking = false; this.renaming = null; this.killing = null; cx.notify(); })
       .on_mouse_down("left", (e) => {
         if (sectionOf(a) === "working" || this.pending[a.address] !== undefined) return;
         this.drag = { from: a.address, at: e.position, grab: e.local_position?.y ?? 0, height: e.bounds?.height ?? 0, moved: false, target: null };
@@ -1025,9 +1056,14 @@ export default class Focus extends View {
     };
 
     // T3's right-click menu: 标为未读, 引用, 置顶, 收起, 延后提醒.
-    const menuItem = (id, label, fn, extra) => h_flex().id(`menu-${id}`).h(30).px(8).gap(8).flex_none().items_center().rounded(6)
+    const menuItem = (id, label, fn, extra, keepOpen) => h_flex().id(`menu-${id}`).h(30).px(8).gap(8).flex_none().items_center().rounded(6)
       .hover((s) => s.bg(t.hover)).role("button").accessibility_label(label)
-      .on_click((_e, cx) => { cx.stop_propagation(); this.menu = null; this.hovered = null; fn(cx); this.unselect(true); cx.notify(); })
+      .on_click((_e, cx) => {
+        cx.stop_propagation();
+        if (!keepOpen) { this.menu = null; this.hovered = null; this.unselect(true); }
+        fn(cx);
+        cx.notify();
+      })
       .child(div().flex_1().text_color(t.foreground).child(label))
       .when(Boolean(extra), (el) => el.child(div().text_size(12).text_color(t.dim).child(extra)));
     const menuItems = (() => {
@@ -1036,6 +1072,12 @@ export default class Focus extends View {
       const xs = targets(a), n = xs.length > 1 ? ` (${xs.length})` : "", has = (x) => pins.includes(x.address);
       const fresh = xs.filter((x) => !busy(x)), settles = xs.filter(settleable), dozy = xs.filter(canSnooze);
       if (this.picking && dozy.length) return [picker(a)];
+      // Rename replaces the whole menu with its input, as T3's picker does: the popup keeps its place.
+      if (this.renaming === a.address) {
+        return [h_flex().id("menu-rename-row").h(34).px(8).gap(8).flex_none().items_center().rounded(6)
+          .child(svg("mods/workspace-chrome/square-pen.svg").size(14).flex_none().text_color(t.dim))
+          .child(Input.new(this.renameInput).flex_1().h_full().text_size(13).text_color(t.foreground))];
+      }
       return [
         fresh.length > 0 && menuItem("unread", `标为未读${n}`, (cx) => markUnread(fresh, cx)),
         // The drag's reference without the drag: into the agent in view.
@@ -1048,6 +1090,24 @@ export default class Focus extends View {
           }),
         settles.length > 0 ? menuItem("settle", `收起${n}`, (cx) => settle(settles, cx))
           : xs.every(settledAt) && menuItem("unsettle", `取消收起${n}`, (cx) => { for (const x of xs) unsettle(x, cx); }),
+        xs.length === 1 && menuItem("rename", "重命名", () => {
+          this.renaming = a.address;
+          this.renameInput.set_value(title(a));
+        }, null, true),
+        xs.length === 1 && menuItem("kill", this.killing === a.address ? "确认删除会话？" : "删除会话", (cx) => {
+          if (this.killing === a.address) {
+            this.killing = null;
+            this.menu = null;
+            this.hovered = null;
+            this.unselect(true);
+            this.killSession(a, cx);
+            return;
+          }
+          this.killing = a.address;
+          cx.timer.after(3000, (cx) => {
+            if (this.killing === a.address) { this.killing = null; cx.notify(); }
+          });
+        }, null, true),
         ...(dozy.length ? [div().mt(4).px(8).py(4).border_t_1().border_color(t.border).text_size(12).font_medium().text_color(t.dim).child("延后提醒至"),
           ...presets(now).map(([label, ms]) => menuItem(`snooze-${label}`, label, (cx) => snoozeTo(a.address, ms, cx), wakes(ms, now))),
           pickItem("menu-pick")] : []),
@@ -1487,6 +1547,8 @@ export default class Focus extends View {
           .on_mouse_down_out((e, cx) => {
             if (e.button === "right") return;
             this.menu = null;
+            this.renaming = null;
+            this.killing = null;
             cx.notify();
           })
           .children(menuItems))));

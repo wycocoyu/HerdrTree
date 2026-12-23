@@ -42,7 +42,7 @@ function texts(node) {
 }
 
 function fixture() {
-  const f = { now: 1000, rows: [], terms: [], order: [], calls: [], jobs: [], timers: [], data: new Map(), pins: [], mode: "focus", notifications: [], commands: [], panes: [], gh: [], store: {}, clip: undefined };
+  const f = { now: 1000, rows: [], terms: [], order: [], calls: [], jobs: [], timers: [], data: new Map(), pins: [], mode: "focus", notifications: [], commands: [], panes: [], gh: [], store: {}, clip: undefined, hc: [] };
   const cx = {
     notify() { f.notified = true; }, stop_propagation() {}, open_url(u) { f.opened = u; },
     read_from_clipboard: () => f.clip, write_to_clipboard(text) { f.clip = text; },
@@ -66,7 +66,7 @@ function fixture() {
       const week = [1, 2, 3, 4, 5, 6, 7].map((d) => `2026-11-0${d}`);
       return { today: () => "2026-11-03", year: () => 2026, month: () => 11, value: () => v, set_value: (x) => { v = x; }, month_days: () => [[week]], prev_month() {}, next_month() {} };
     } },
-    namer: () => (a) => a.address, Date: class extends Date { static now() { return f.now; } },
+    Date: class extends Date { static now() { return f.now; } },
     localStorage: { getItem: (k) => f.data.get(k) ?? null, setItem: (k, v) => f.data.set(k, v) },
     agents: () => f.rows, terminals: () => f.terms, panes: () => f.panes,
     exec: (cmd, args, opts) => new Promise((ok, no) => f.gh.push({ cmd, args, opts, ok, no })),
@@ -79,10 +79,10 @@ function fixture() {
     home: () => "/Users/me",
     setAgentOrder: (xs) => { f.order = Array.from(xs); },
     run: (...args) => f.calls.push(args), notify: (n) => f.notifications.push(n), openOverlay() {}, closeOverlay() {},
-    hc: async () => ({ code: 0 }), pickFolder: async () => f.picked, nextCommand: () => f.commands.length ? Promise.resolve(f.commands.shift()) : new Promise(() => {}),
+    hc: async (args) => { f.hc.push(args); return { code: 0 }; }, pickFolder: async () => f.picked, nextCommand: () => f.commands.length ? Promise.resolve(f.commands.shift()) : new Promise(() => {}),
   };
   // space-icon.js, the shared avatar rule, is inlined as the mod's own copy is.
-  const src = ["space-icon.js", "main.js"].map((f) => fs.readFileSync(path.join(__dirname, f), "utf8")).join("\n")
+  const src = ["name.js", "space-icon.js", "main.js"].map((f) => fs.readFileSync(path.join(__dirname, f), "utf8")).join("\n")
     .replace(/^import .*;\r?\n/gm, "").replace(/^export (const|function|async function) /gm, "$1 ").replace("export default class", "globalThis.Mod = class");
   const context = vm.createContext(env);
   vm.runInContext(src, context, { filename: "t3-focus/main.js" });
@@ -388,7 +388,7 @@ test("PR badges: gh off render, two at a time, cached three minutes; no PR or no
 
 test("a card dragged out the right edge arms a reference; Esc, 10s or a press elsewhere disarm it; a drop pastes it", async () => {
   const f = fixture(); f.add("A", "idle", 200); f.add("B", "idle", 100); f.panes.push({ pane: "A", cwd: "/Users/me/r" }, { pane: "pB" });
-  const text = '[agent A "A" · ~/r · read it with: hc read A]', root = () => find(f.tree, "t3-focus-root");
+  const text = '[agent A "r" · ~/r · read it with: hc read A]', root = () => find(f.tree, "t3-focus-root");
   const lift = (now) => {
     f.render(now); f.event("t3-focus-root", "on_size_change", { width: 300, height: 800 });
     f.event("card-A", "on_mouse_down:left"); f.event("t3-focus-root", "on_mouse_move", { position: { x: 295, y: 120 }, local_position: { x: 295, y: 120 } });
@@ -509,4 +509,63 @@ test("a home space card header follows the pane cwd, not the stale \"~\" space n
   const all = texts(card);
   assert.ok(all.includes("ht"), "header shows ht: " + JSON.stringify(all.slice(0, 8)));
   assert.ok(!all.includes("~"), "no bare tilde in the header");
+});
+
+test("rename: the menu swaps to its input and submitting writes herdr.alias, which outranks pi.session", async () => {
+  const f = fixture();
+  const a = f.add("R1", "idle", 100);
+  f.terms.find((k) => k.address === "R1").labels = { "pi.session": "pi name" };
+  f.render();
+  // right-click opens the menu
+  f.event("card-R1", "on_mouse_down:right");
+  f.render();
+  assert.ok(find(f.tree, "menu-rename"), "rename item in the menu");
+  f.event("menu-rename", "on_click");
+  f.render();
+  const inputRow = find(f.tree, "menu-rename-row");
+  assert.ok(inputRow, "the menu becomes the rename input");
+  // submit a new name
+  f.mod.renameInput.set_value("1223 | 杂项 | 我的命名");
+  f.mod.renaming = "R1";
+  f.mod.setAlias("R1", "1223 | 杂项 | 我的命名", f.cx);
+  const jn = f.jobs.length;
+  f.mod.setAlias("R1", "1223 | 杂项 | 我的命名", f.cx);
+  for (const job of f.jobs.splice(jn)) job(f.cx);
+  await new Promise((r) => setImmediate(r));
+  const labelCall = f.hc.find((args) => args[0] === "label" && args[1] === "R1");
+  assert.equal(JSON.stringify(labelCall), JSON.stringify(["label", "R1", "herdr.alias=1223 | 杂项 | 我的命名"]));
+  // the label outranks pi.session once the core reports it back
+  f.terms.find((k) => k.address === "R1").labels["herdr.alias"] = "1223 | 杂项 | 我的命名";
+  f.render();
+  assert.ok(texts(find(f.tree, "card-R1")).includes("1223 | 杂项 | 我的命名"), "card title follows the alias");
+  // clearing the alias hands naming back to pi.session
+  f.terms.find((k) => k.address === "R1").labels["herdr.alias"] = "";
+  f.render();
+  const all = texts(find(f.tree, "card-R1"));
+  assert.ok(!all.includes("1223 | 杂项 | 我的命名"), "empty alias falls back");
+});
+
+test("delete session: first click arms, second click kills, removes and closes the pane", async () => {
+  const f = fixture();
+  const a = f.add("D1", "idle", 100);
+  f.panes.push({ pane: "D1", tab: "tb1", terminal: "D1", cwd: "/work/x", program: { agent: true } });
+  f.spaces = null; // spaces come from the env default; pane tb1 is not in them, so no empty-space respawn path
+  f.render();
+  f.event("card-D1", "on_mouse_down:right");
+  f.render();
+  const kill = find(f.tree, "menu-kill");
+  assert.ok(kill, "delete item in the menu");
+  assert.ok(texts(kill).includes("删除会话"), "unarmed label");
+  kill.handlers.on_click({}, f.cx);
+  f.render();
+  assert.ok(texts(find(f.tree, "menu-kill")).some((s) => s.includes("确认删除")), "armed label asks");
+  assert.equal(f.hc.filter((args) => args[0] === "kill").length, 0, "nothing executed yet");
+  // second click executes
+  const jn2 = f.jobs.length;
+  find(f.tree, "menu-kill").handlers.on_click({}, f.cx);
+  for (const job of f.jobs.splice(jn2)) job(f.cx);
+  await new Promise((r) => setImmediate(r));
+  await new Promise((r) => setImmediate(r));
+  assert.ok(f.hc.some((args) => args[0] === "kill" && args[1] === "D1"), "hc kill issued");
+  assert.ok(f.hc.some((args) => args[0] === "rm" && args[1] === "D1"), "hc rm issued");
 });
